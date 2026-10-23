@@ -89,6 +89,8 @@ in
       config.lib.file.mkOutOfStoreSymlink "${nixConfDir}/darwin/pi-agent/extensions/cmux-messaging.ts";
     ".pi/agent/extensions/compact-bash-call.ts".source =
       config.lib.file.mkOutOfStoreSymlink "${nixConfDir}/darwin/pi-agent/extensions/compact-bash-call.ts";
+    ".pi/agent/extensions/local-model-gate.ts".source =
+      config.lib.file.mkOutOfStoreSymlink "${nixConfDir}/darwin/pi-agent/extensions/local-model-gate.ts";
     ".pi/agent/extensions/budget.ts".source =
       config.lib.file.mkOutOfStoreSymlink "${nixConfDir}/darwin/pi-agent/extensions/budget.ts";
 
