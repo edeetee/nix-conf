@@ -16,6 +16,10 @@ macos-titlebar-style = tabs
 
 window-save-state = always
 
+# Close a pane/tab without asking, even when a command is still running: cmux
+# restores a closed pane with cmd+shift+t, so the prompt is noise.
+confirm-close-surface = false
+
 # This is the configuration file for Ghostty.
 #
 # This template file has been automatically created at the following
