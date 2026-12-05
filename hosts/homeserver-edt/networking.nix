@@ -4,6 +4,31 @@
   networking = {
     hostName = "homeserver-edt";
     networkmanager.enable = true;
+
+    # DNS: two options, and only one of them does anything here.
+    #
+    # `networking.nameservers` is *inert* on this host, which is the whole
+    # reason DNS kept "not applying". With NetworkManager enabled, nothing
+    # reads it for an NM-managed interface: in nixpkgs it is consumed only by
+    # `network-addresses-<iface>.service` (scripted networking, i.e. declared
+    # `networking.interfaces`) and by `services.resolved` (which writes it as
+    # `DNS=` in resolved.conf only when resolved is enabled — it is not here).
+    # So wlp5s0 came up with whatever DHCP handed out (the router), and
+    # /etc/resolv.conf was written from that, no matter what was listed.
+    #
+    # The option that works with NM is `insertNameservers`: NixOS generates
+    # /etc/NetworkManager/dispatcher.d/02overridedns, which rewrites
+    # /etc/resolv.conf after every NM event, putting these first and keeping
+    # the DHCP-provided servers (the router) behind them. That keeps local
+    # names from the router resolvable as a fallback, and it re-applies on
+    # DHCP renew because a renew is a dispatcher event.
+    networkmanager.insertNameservers = [
+      "1.1.1.1"
+      "8.8.8.8"
+    ];
+    # Kept so the intent is declared in one obvious place and so these are
+    # still correct if `services.resolved` is ever enabled; it has no effect
+    # while NM owns resolv.conf (see above).
     nameservers = [
       "1.1.1.1"
       "8.8.8.8"
