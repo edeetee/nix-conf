@@ -8,6 +8,7 @@
   "hideThinkingBlock": true,
   "defaultProvider": "deepseek",
   "defaultModel": "deepseek-flash",
+  "enabledModels": ["deepseek-flash"],
   "tuiMode": "fullscreen",
   "defaultThinkingLevel": "medium"
 }

@@ -132,18 +132,34 @@ in
   };
 
   # Power management: this machine hosts the personal agent harness, so it
-  # must stay awake whenever it's plugged in — including with the lid closed
-  # (disablesleep 1 only applies on AC). On battery it sleeps normally, so
-  # it's safe to close and bag it. Applied on every darwin-rebuild.
+  # must stay awake whenever it's plugged in — including with the lid closed.
+  # That lid-closed-on-AC behavior is provided by the caffeinate agent below
+  # (its -s assertion only applies on AC), NOT by `pmset disablesleep`, which
+  # is system-wide and would also stop the lid from sleeping the machine on
+  # battery — the bug that drained it in the bag. Applied on every rebuild.
   system.activationScripts.power.text = ''
-    # AC: never auto-sleep; keep running with the lid closed (clamshell)
+    # AC: never auto-sleep (idle timer off)
     pmset -c sleep 0
-    pmset -c disablesleep 1
     pmset -c displaysleep 10
     # Battery: normal laptop behavior — sleeps with the lid, saves battery
     pmset -b sleep 10
     pmset -b displaysleep 5
+    # disablesleep is SYSTEM-WIDE: pmset ignores -c/-b for it, so `-c
+    # disablesleep 1` silently disabled sleep on battery too. Force it off
+    # everywhere so the lid actually sleeps the machine when unplugged.
+    pmset -a disablesleep 0
   '';
+
+  # Keep the machine awake on AC with the lid closed (clamshell agent host).
+  # caffeinate -s is an assertion that is only honored while on AC power, so
+  # on battery it does nothing and the lid sleeps the Mac normally.
+  launchd.daemons.caffeinate-ac = {
+    serviceConfig = {
+      ProgramArguments = [ "/usr/bin/caffeinate" "-s" ];
+      RunAtLoad = true;
+      KeepAlive = true;
+    };
+  };
 
   system.configurationRevision = self.rev or self.dirtyRev or null;
   system.stateVersion = 4;
