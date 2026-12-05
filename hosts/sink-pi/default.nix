@@ -170,32 +170,56 @@ in
 
   # Belt and braces for the race above: if wpa_supplicant still starts before wlan0
   # exists, it retries instead of staying failed for the whole uptime.
-  systemd.services.wpa_supplicant.serviceConfig = {
-    Restart = "on-failure";
-    RestartSec = 3;
-  };
-
+  #
+  # The unit is per-interface. With `networking.wireless.interfaces = [ "wlan0" ]`
+  # (set below) nixpkgs' wpa_supplicant module defines *only* the instance unit
+  # `wpa_supplicant-wlan0.service`; there is no plain `wpa_supplicant.service`
+  # (modules/services/networking/wpa_supplicant.nix: `if cfg.interfaces == [ ] then
+  # { wpa_supplicant = mkUnit null; } else listToAttrs (map (i: nameValuePair
+  # "wpa_supplicant-${i}" ...))`). Naming the plain unit here *created* one with no
+  # ExecStart, which systemd then refuses to start -- the recurring
+  #   wpa_supplicant.service: Service has no ExecStart=, ExecStop=, or SuccessAction=.
+  #   Refusing.
+  # in every boot report -- and it attached the retry policy to a stub while the unit
+  # that actually owns wlan0 got no restart policy at all. So derive the names from
+  # the interfaces list rather than repeating "wlan0".
   # WiFi power saving is a well-known cause of latency spikes and dropouts on these
   # boards: with a weak signal it makes the link look flaky rather than merely weak.
   # There is no declarative option for it, so ask the driver, retrying until the
   # interface exists (it never will if the box is wired-only, which is fine).
-  systemd.services.wifi-powersave-off = {
-    description = "Disable WiFi power saving";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "wpa_supplicant.service" ];
-    path = [ pkgs.iw ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
+  #
+  # One definition for the whole attrset: `systemd.services.<name>` and
+  # `systemd.services = ...` cannot both appear at this level. `after` names the
+  # per-interface instance for the same reason the restart policy below does -- there
+  # is no plain `wpa_supplicant.service` on this host.
+  systemd.services =
+    lib.listToAttrs (
+      map (iface: lib.nameValuePair "wpa_supplicant-${iface}" {
+        serviceConfig = {
+          Restart = "on-failure";
+          RestartSec = 3;
+        };
+      }) config.networking.wireless.interfaces
+    )
+    // {
+      wifi-powersave-off = {
+        description = "Disable WiFi power saving";
+        wantedBy = [ "multi-user.target" ];
+        after = map (iface: "wpa_supplicant-${iface}.service") config.networking.wireless.interfaces;
+        path = [ pkgs.iw ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+        };
+        script = ''
+          for _ in 1 2 3 4 5; do
+            iw dev wlan0 set power_save off && exit 0
+            sleep 2
+          done
+          exit 0
+        '';
+      };
     };
-    script = ''
-      for _ in 1 2 3 4 5; do
-        iw dev wlan0 set power_save off && exit 0
-        sleep 2
-      done
-      exit 0
-    '';
-  };
 
   # --- the instrument --------------------------------------------------------
   #
@@ -205,11 +229,15 @@ in
     enable = true;
     user = "sink";
 
-    # Where the speaker lives, for the BlueALSA `bt` PCM this module sets up. Null
-    # would mean no Bluetooth at all; find the address with `bluetoothctl devices`.
-    # The 3.5 mm jack stays the default output whatever this says - the PCM only
-    # exists so the speaker *can* be chosen.
-    pi.bluetooth.speakerMac = "00:4B:12:F6:26:1E";
+    # Bluetooth output is deliberately OFF. This box plays through the 3.5 mm jack only
+    # and the speaker the seam was built for is not in use, so the whole Bluetooth path
+    # is disabled at its single switch: `pi-sink.nix` guards hardware.bluetooth, BlueALSA,
+    # the /etc/asound.conf `bt` PCM, the 460800 device-tree overlay, the BlueZ A2DP patch
+    # and the reconnect watcher on `bluetooth.speakerMac != null`, so with null none of it
+    # is evaluated or started. The jack is already the default output (`audio.device` and
+    # `alsa_device` below), and the code stays in place: turning the speaker back on is
+    # this one line again. The address it was measured with: 00:4B:12:F6:26:1E.
+    pi.bluetooth.speakerMac = null;
 
     # The Pi 3B+ has four slow cores, and the fat-lead preset is a five-voice
     # unison supersaw: six held notes would be thirty oscillators. So this box
@@ -328,8 +356,10 @@ in
     # The same binary the service runs, so `sink render`, `sink analyse` and an
     # interactive `sink run` are available by name over ssh and at the console.
     config.services.sink.package
-    bluez # bluetoothctl: pairing, scanning, connecting
-    bluez-alsa # bluealsa-aplay, hcitop: hearing and seeing what the link does
+    # bluez and bluez-alsa were here for the Bluetooth speaker only (bluetoothctl,
+    # bluealsa-aplay, hcitop). With `pi.bluetooth.speakerMac = null` there is no
+    # controller daemon and no BlueALSA PCM to inspect, so they are dead weight on a
+    # 1 GB board: re-add them in the same commit that re-enables the speaker.
   ];
 
   system.stateVersion = "26.05";

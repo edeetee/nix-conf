@@ -119,6 +119,40 @@ in
       '';
     };
 
+    utilities = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        The console and ssh tooling that nixpkgs' `profiles/minimal.nix` strips:
+        `less`, `curl`, `rsync`, `tmux`, plus the `pi-report` refresher for the boot
+        report. That profile sets `environment.defaultPackages = [ ]`, so a box built
+        from it has no pager for `journalctl`/`dmesg`, no downloader to prove it can
+        reach a binary cache, and no `rsync` to pull a report or a recording off it.
+        These four are ~15 MB of closure; restoring `defaultPackages` instead would
+        drag in perl for no benefit.
+      '';
+    };
+
+    trimSdCard = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Weekly `fstrim` on the root filesystem. The SD card is the only component on
+        these boards that wears out, and discard is cheap when it is batched.
+      '';
+    };
+
+    immutableUsers = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        `users.mutableUsers = false`: accounts come from the configuration and nothing
+        can drift out of it. An appliance is key-only with no passwords to change, so
+        there is nothing to lose, and it stops a hand-run `usermod`/`passwd` from
+        surviving a deploy. A `mkDefault`, so the host can state otherwise.
+      '';
+    };
+
     bootReport = lib.mkOption {
       type = lib.types.bool;
       default = true;
@@ -184,6 +218,36 @@ in
         };
       };
     }
+
+    (lib.mkIf cfg.utilities {
+      environment.systemPackages = with pkgs; [
+        less # pager for journalctl, dmesg, and anything piped to it
+        curl # is the box on the network at all? can it reach cache.nixos.org?
+        rsync # pull the boot report, or a recording, off the box
+        tmux # a deploy over wifi can drop an ssh session; this survives it
+        (writeShellScriptBin "pi-report" ''
+          # Regenerate the boot report now and print it, so the report is a debugging
+          # tool while the box is up rather than only a record of the last bad boot.
+          # `unit` must stay in step with systemd.services.sink-boot-report below.
+          unit=sink-boot-report
+          [ "''${1:-}" = "--no-refresh" ] || systemctl start "''${unit}.service" >/dev/null 2>&1 || true
+          if [ -r /boot/firmware/sink-report.txt ]; then
+            cat /boot/firmware/sink-report.txt
+          else
+            echo "pi-report: no report at /boot/firmware/sink-report.txt (firmware partition not mounted?)" >&2
+            exit 1
+          fi
+        '')
+      ];
+    })
+
+    (lib.mkIf cfg.trimSdCard {
+      services.fstrim.enable = true;
+    })
+
+    (lib.mkIf cfg.immutableUsers {
+      users.mutableUsers = lib.mkDefault false;
+    })
 
     (lib.mkIf cfg.passwordlessSudo {
       users.users.${config.services.sink.user}.extraGroups = [ "wheel" ];
