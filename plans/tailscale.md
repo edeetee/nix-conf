@@ -1,7 +1,13 @@
 # Plan: Tailscale as the private network, replacing ZeroTier
 
-**Status:** draft — nothing implemented. Decisions marked ❓ need an answer before
-code lands.
+**Status:** in progress. **Landed:** the `services.tailscale` daemon for the NixOS
+hosts (gated out of Darwin in `modules/common.nix`), the `tailscale-app` cask plus
+a login-time launch agent for the Macs (`darwin/configuration.nix`), and Avahi's
+`denyInterfaces = [ "tailscale0" ]` on the homeserver. **Not done:** no host is
+enrolled yet beyond the Macs (each NixOS host needs one interactive
+`sudo tailscale up`), and **ZeroTier is still enabled on `rpi3b`** — deliberately,
+because it is currently the only remote path to that box (§3.8, §7 step 8).
+Decisions marked ❓ still need an answer before the router/ACL work.
 
 **Goal:** reach every machine in the house from anywhere, with **no public IP, no
 port forwarding and nothing that has to stay awake**: `homeserver-edt`, `rpi3b`,

@@ -35,6 +35,8 @@ in
   imports = [
     # magnet: URLs → `transmission-remote -a` on the homeserver.
     ./magnet-handler.nix
+    # `llm-name`: a 1.7B GGUF for naming things in a few words (herdr autoname).
+    ./local-llm.nix
   ];
 
   home.username = lib.mkForce username;

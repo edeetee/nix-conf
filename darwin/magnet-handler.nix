@@ -21,7 +21,12 @@
 # Undo: pick another handler in Finder → Get Info → "Open with", or
 #   osascript -l JavaScript -e 'ObjC.import("CoreServices");
 #     $.LSSetDefaultHandlerForURLScheme("magnet", "com.apple.Safari")'
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   appName = "Add to Transmission";
   appPath = "${config.home.homeDirectory}/Applications/${appName}.app";
@@ -31,11 +36,9 @@ let
   # rebuilding on every switch would churn the bundle LaunchServices and a Dock
   # pin point at.
   sourceHash = builtins.hashString "sha256" (
-    builtins.readFile ./magnet-handler/magnet.applescript
-    + bundleId
+    builtins.readFile ./magnet-handler/magnet.applescript + bundleId
   );
 
-  plist = "${appPath}/Contents/Info.plist";
   pb = "/usr/libexec/PlistBuddy";
   lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 in
@@ -63,14 +66,18 @@ in
       # CFBundleURLTypes is what makes this bundle a candidate magnet: handler;
       # osacompile does not emit it. PlistBuddy rather than `plutil -json`
       # because the latter is a newer macOS than the Macs this must run on.
-      ${pb} -c "Set :CFBundleIdentifier ${bundleId}" ${plist}
-      ${pb} -c "Set :CFBundleName ${lib.escapeShellArg appName}" ${plist}
-      ${pb} -c "Delete :CFBundleURLTypes" ${plist} >/dev/null 2>&1 || true
-      ${pb} -c "Add :CFBundleURLTypes array" ${plist}
-      ${pb} -c "Add :CFBundleURLTypes:0 dict" ${plist}
-      ${pb} -c "Add :CFBundleURLTypes:0:CFBundleURLName string magnet" ${plist}
-      ${pb} -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" ${plist}
-      ${pb} -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string magnet" ${plist}
+      # The applet plist has no CFBundleIdentifier at all, so it is Added, not
+      # Set. Every $PLIST below must stay quoted: this path contains spaces.
+      PLIST="$APP/Contents/Info.plist"
+      ${pb} -c "Add :CFBundleIdentifier string ${bundleId}" "$PLIST" 2>/dev/null \
+        || ${pb} -c "Set :CFBundleIdentifier ${bundleId}" "$PLIST"
+      ${pb} -c "Set :CFBundleName ${lib.escapeShellArg appName}" "$PLIST"
+      ${pb} -c "Delete :CFBundleURLTypes" "$PLIST" >/dev/null 2>&1 || true
+      ${pb} -c "Add :CFBundleURLTypes array" "$PLIST"
+      ${pb} -c "Add :CFBundleURLTypes:0 dict" "$PLIST"
+      ${pb} -c "Add :CFBundleURLTypes:0:CFBundleURLName string magnet" "$PLIST"
+      ${pb} -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" "$PLIST"
+      ${pb} -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string magnet" "$PLIST"
 
       # Modifying a bundle invalidates its signature; on Apple Silicon an
       # unsigned/edited bundle can be refused by LaunchServices.

@@ -58,6 +58,11 @@ in
       "eqmac"
       "altair-graphql-client"
       "cmux"
+      # Tailscale.app, not nix-darwin's `services.tailscale`: the daemon variant
+      # would collide with this app's launchd label and its system extension.
+      # Declared here so the cask is managed (and updatable) like the rest, and
+      # the agent below launches it at login. See modules/common.nix.
+      "tailscale-app"
     ];
   };
 
@@ -158,6 +163,23 @@ in
       ProgramArguments = [ "/usr/bin/caffeinate" "-s" ];
       RunAtLoad = true;
       KeepAlive = true;
+    };
+  };
+
+  # Tailscale.app ships no login item until one is switched on in its menu, and
+  # that toggle is GUI state a rebuild cannot see or verify. This agent does the
+  # same job declaratively: open the app at login (-g: don't steal focus, -j:
+  # launch hidden, -a: by name). The app restores its own enrolled node from its
+  # state and connects — no key, no `tailscale up` per boot. Idempotent: if the
+  # app is already running, `open` just raises it.
+  launchd.user.agents.tailscale-app = {
+    serviceConfig = {
+      ProgramArguments = [
+        "/usr/bin/open"
+        "-gja"
+        "Tailscale"
+      ];
+      RunAtLoad = true;
     };
   };
 

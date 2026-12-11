@@ -334,7 +334,23 @@ sink-pi/                   — split flake for the instrument box (see hosts/sin
 scripts/
   sink-pi-switch.sh        — deploy sink-pi: container build + delta copy to the Pi
   sink-pi-image.sh         — build the sink-pi SD image through the sink container recipe
+  sd-card-in-qemu.sh       — copy a Pi SD card to an image and boot it in QEMU's raspi3b
+                             (inspect/image/boot/all): the offline way to find out whether a
+                             box that never appears on the network is even reaching
+                             multi-user, since the kernel, init and extlinux.conf live on
+                             the ext4 root macOS cannot read
+  deploy-server.sh         — deploy homeserver-edt from the Mac: push, pull, sops pre-flight,
+                             then the NOPASSWD'd nixos-deploy (no password prompt)
   secrets-edit.sh          — edit homeserver-edt secrets from a machine that isn't the server
+  jellyfin-movie-import.sh — give Jellyfin movies it can name: rename release-style
+                             downloads into a library it can match
+  kodi-library-sync.sh     — keep Kodi's library in step with Transmission, no manual step
+  qwen-loop.sh             — autonomous task-queue worker for the local llama.cpp endpoint
+                             (design: plans/local-qwen.md)
+  qwen-model.sh            — fetch the Qwen GGUF models onto homeserver-edt (runs on the server)
+  Each file's opening comment is its usage block (`sed -n '2,12p' <script>`);
+  only sd-card-in-qemu.sh parses --help, and deploy-server.sh with no arguments
+  really does deploy, so read before running.
 
 plans/                     — design docs for proposed (not yet built) changes
   README.md                — lifecycle + index of plans

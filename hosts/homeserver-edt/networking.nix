@@ -54,8 +54,30 @@
     };
   };
 
+  # Tailscale daemon is enabled for every NixOS host in modules/common.nix;
+  # these flags are what this host wants specifically.
+  services.tailscale = {
+    # The DNS here is set deliberately below (NetworkManager
+    # `insertNameservers`, 1.1.1.1/8.8.8.8 ahead of the router's) and the box
+    # publishes mDNS, with a `host-name conflict` history after address churn.
+    # Let Tailscale carry addresses, not DNS: reach tailnet machines by 100.x
+    # and keep the resolver exactly as it is today.
+    #
+    # Caveat: nixpkgs applies extraUpFlags *only* when authKeyFile is set. This
+    # host has none (the node key is one interactive `sudo tailscale up`), so
+    # these flags are applied by hand with the same flags and this is the record
+    # of intent — `tailscale debug prefs` is what proves it took. Add
+    # authKeyFile + sops if that hand step becomes a nuisance (plan §5.3).
+    extraUpFlags = [ "--accept-dns=false" ];
+  };
+
   services.avahi = {
     enable = true;
+    # tailscale0 (modules/common.nix) carries a stable fd7a:… address, and
+    # interface address churn is what has broken mDNS on this box twice (the
+    # host-name conflict below, and the ZeroTier reflection in fa8a598). Keep
+    # the tailnet address off the LAN: Avahi must never announce it.
+    denyInterfaces = [ "tailscale0" ];
     # IPv6 privacy-extension (SLAAC temp) address rotation on wlp5s0 causes
     # Avahi to re-probe the hostname and falsely detect a "host name conflict",
     # renaming homeserver-edt.local -> homeserver-edt-2.local and breaking mDNS.

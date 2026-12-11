@@ -160,6 +160,29 @@ FAT32, so macOS mounts it by itself:
 /boot/firmware/sink-report-previous.txt   the boot before, for comparison
 ```
 
+### When the box writes nothing at all
+
+The reports only exist if a boot reaches sysinit and multi-user, and both scripts
+write only after `[ -d /boot/firmware ]` — a directory that exists on the ext4 root
+whether or not the FAT partition is mounted. So "nothing new on the card" is ambiguous
+between *the box is not booting* and *it is booting, but the mount and the network are
+both broken*. `scripts/sd-card-in-qemu.sh` separates those on the laptop, without a
+console on the Pi:
+
+```bash
+./scripts/sd-card-in-qemu.sh inspect /dev/disk6      # read-only: extlinux.conf, fstab,
+                                                     # fs state, e2fsck -n
+./scripts/sd-card-in-qemu.sh all     /dev/disk6      # then cat the card to an image and
+                                                     # boot it in QEMU's raspi3b
+```
+
+The card is only ever read; QEMU runs the image's own u-boot, dtb, kernel and init, so
+"does this card's system reach multi-user?" is answered directly, with the serial log
+kept beside the image. What it cannot answer is anything about a *device*: `raspi3b`
+emulates CPU, RAM, SD and the UART only — no USB, no Ethernet, no WiFi — so the MIDI
+keyboard and `wlan0` are untestable there, and `sink.service` failing for lack of an
+audio card is expected inside the VM rather than a finding.
+
 ## Secrets
 
 `hosts/sink-pi/local.nix` holds the WiFi network and **ships with placeholders**
@@ -193,7 +216,10 @@ reference; the shared host states them once):
 | item | why here |
 |---|---|
 | `boot.kernelParams` | it is a *merged list*, and `console=ttyAMA0` must be removed: ttyAMA0 is the PL011 the Bluetooth chip talks on, so printk would be written into the HCI stream. Removing an entry from a merged list needs `mkForce`, so exactly one module can own the list — hence an option, with the WiFi country (`wifiCountry`) passed in rather than left in a second definition. |
-| `zramSwap` + `/swapfile` (`zramSwap`, `swapFileSize`) | 1 GB board policy, not a property of the instrument. Options, so a host with its own swap partition says `swapFileSize = null`. |
+| `zramSwap` + `/swapfile` (`zramSwap`, `swapFileSize`) | 1 GB board policy, not a property of the instrument. `swapFileSize` defaults to **null** — swap on flash is the worst write pattern a card can be given, and zram already covers what motivated it; a host that builds *on* the Pi sets `1024`. |
+| `nix.gc` cadence (`garbageCollectDates`, `garbageCollectOlderThan`) | Daily, `14d`. The same deletions as weekly in seven smaller bursts, and the GC is the widest read pass over the store — it is what produced every `comm nix-collect-gar` ext4 error when the card in this box went bad, three weeks before it died. Daily = noticed daily. |
+| `/` mounted `noatime` | Card wear: `relatime` writes an inode on the first read of every updated file, and a GC pass reads every inode in the store. Appends to the options nixpkgs' sd-image defines for `/` rather than replacing them. |
+| the ext4 error counter (`fsHealth`) | Loud, not fatal: `errors=continue` is what let a failing card run for three weeks, but `errors=remount-ro` would turn one bad block into a dead instrument. So the kernel's `/sys/fs/ext4/*/errors_count` is surfaced on login, on the console, at err level in the journal, in the boot report, and on the firmware partition. |
 | `powerManagement.cpuFreqGovernor` (`cpuGovernor`) | machine-wide; a lazy governor is an audio-dropout source, but a host that pins frequency itself would otherwise collide. |
 | `services.getty.autologinUser` (`consoleAutologin`) | the console is the box's, not sink's. Set with `lib.mkDefault` so a host can log in someone else. |
 | `security.sudo.wheelNeedsPassword` + `wheel` (`passwordlessSudo`) | the privileged path a container-built deploy activates through. `mkDefault`, and a switch to turn it off on a root-only box. |

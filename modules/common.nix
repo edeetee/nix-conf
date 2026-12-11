@@ -82,6 +82,30 @@ in
 
   programs.direnv.enable = true;
 
+  # TAILSCALE — the private network (design and open questions: plans/tailscale.md)
+  #
+  # Shared conf, but *not* a shared client: nix-darwin's `services.tailscale`
+  # runs nixpkgs `tailscaled` under the same launchd label
+  # (`com.tailscale.tailscaled`) and the same utun as the Tailscale.app the Macs
+  # already run, so enabling both on a Mac means two daemons fighting over one
+  # socket. The Macs therefore keep the app (darwin/configuration.nix declares it
+  # as the brew cask and launches it at login); only the NixOS hosts get the
+  # daemon, which is this block.
+  #
+  # No auth key here on purpose. The node key lives in the daemon's state dir
+  # (`/var/lib/tailscale/tailscaled.state`) and survives rebuilds, rollbacks and
+  # nix.gc, so `sudo tailscale up` is a one-time act per host, not a secret to
+  # put in git. A host that must re-join unattended (SD re-image) adds
+  # `authKeyFile` + sops instead — plans/tailscale.md §5.2.
+  #
+  # `lib.mkIf` on the option (not a conditional import): `imports` are
+  # evaluated before module args exist, so a `pkgs`-dependent import here is
+  # infinite recursion. `enable` is the one option both modules share, so the
+  # guard stays here and the NixOS-only flags (`extraUpFlags`, which nix-darwin's
+  # module does not have — an mkIf does not protect a nonexistent option) live
+  # with the host that needs them: hosts/homeserver-edt/networking.nix.
+  services.tailscale.enable = lib.mkIf (!pkgs.stdenv.isDarwin) true;
+
   programs.zsh = {
     enable = true;
     enableCompletion = true;
