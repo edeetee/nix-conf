@@ -488,7 +488,7 @@ nix eval .#nixosConfigurations.homeserver-edt.config.services.tailscale.authKeyF
 #   expect /run/secrets/tailscale-auth-key — NOT a /nix/store path
 nix eval .#nixosConfigurations.homeserver-edt.config.services.avahi.denyInterfaces
 nix eval .#nixosConfigurations.rpi3b.config.boot.kernelModules   # is tun there?
-nix eval .#darwinConfigurations.\"Edwards-MacBook-Max\".config.services.tailscale.enable
+nix eval .#darwinConfigurations.\"mb-max-edt\".config.services.tailscale.enable
 
 # Build without root (AGENTS.md), then hand off:
 nixos-rebuild build --flake .#homeserver-edt

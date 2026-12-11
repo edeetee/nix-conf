@@ -171,7 +171,7 @@ VLC on this box is built with `samba`/`libsmbclient` (and `libssh2`), so it open
 
 ```bash
 # on the Mac
-URL='smb://edeetee@Edwards-MacBook-Max.local/Media/film.mkv'
+URL='smb://edeetee@mb-max-edt.local/Media/film.mkv'
 ssh homeserver-edt.local "export XDG_RUNTIME_DIR=/run/user/1000
 systemctl --user stop vlc-mac 2>/dev/null
 systemd-run --user --unit=vlc-mac --collect vlc --fullscreen '$URL'"
@@ -369,7 +369,7 @@ ssh homeserver-edt.local 'systemctl status mnt-mac.automount mnt-mac.mount'
 ssh homeserver-edt.local 'ls /mnt/mac; findmnt /mnt/mac'
 
 # 4. the SMB path itself, without putting anything on the TV
-ssh homeserver-edt.local "smbclient -U edeetee //Edwards-MacBook-Max.local/Media -c 'ls'"
+ssh homeserver-edt.local "smbclient -U edeetee //mb-max-edt.local/Media -c 'ls'"
 
 # 5. the heal timer is firing
 ssh homeserver-edt.local 'systemctl list-timers mac-share-heal.timer'

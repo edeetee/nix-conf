@@ -199,9 +199,35 @@
 
       # ── Darwin ─────────────────────────────────────────────────────────
 
-      darwinConfigurations."Edwards-MacBook-Max" = mkDarwin {
+      # Named mb-max-edt, not Edwards-MacBook-Max: `sudo darwin-rebuild switch`
+      # resolves this attribute from the machine's *own* short hostname, so the
+      # attribute, the macOS hostname (set here, so a rebuild is the only thing
+      # that has to touch it) and the Tailscale node name
+      # (`tailscale set --hostname=mb-max-edt`) are the same string by design.
+      # Convention mb-<model>-<user>: mb-air-edt, mb-pro-edwardtaylor.
+      #
+      # ⚠ The rename is a one-way switch from the old name: while the macOS
+      # hostname still says Edwards-MacBook-Max, a bare `nixrs` looks for
+      # darwinConfigurations."Edwards-MacBook-Max" and finds nothing. Apply it
+      # once with the attribute spelled out, after which the default lookup
+      # matches again:
+      #   sudo darwin-rebuild switch --flake ~/dev/nix-conf#mb-max-edt
+      darwinConfigurations."mb-max-edt" = mkDarwin {
         username = "edeetee";
         homeDirectory = "/Users/edeetee";
+        extraModules = [
+          {
+            # All three, because they answer different questions and only one of
+            # them is what `hostname`/mDNS report:
+            #   hostName      — `hostname`, the fqdn stem (unset before this)
+            #   localHostName — the Bonjour name: mb-max-edt.local, i.e. what
+            #                   the homeserver's cifs mount and dsh resolve
+            #   computerName  — the friendly name in Sharing/Finder
+            networking.hostName = "mb-max-edt";
+            networking.localHostName = "mb-max-edt";
+            networking.computerName = "mb-max-edt";
+          }
+        ];
       };
 
       darwinConfigurations."Edwards-MacBook-Air" = mkDarwin {

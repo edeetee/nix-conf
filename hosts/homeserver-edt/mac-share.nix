@@ -48,7 +48,11 @@
 let
   # The Mac's mDNS name (`scutil --get LocalHostName` on the Mac, plus .local).
   # Avahi resolves this on this host (networking.nix sets `nssmdns4 = true`).
-  macHost = "Edwards-MacBook-Max.local";
+  # The Mac's LocalHostName is set by nix-darwin (flake.nix,
+  # darwinConfigurations."mb-max-edt"), so this has to change in the same
+  # breath as that box is renamed — until this host is redeployed the automount
+  # looks for a name that no longer answers.
+  macHost = "mb-max-edt.local";
 
 
   # macOS shares each user's home directory as a share named after the short
