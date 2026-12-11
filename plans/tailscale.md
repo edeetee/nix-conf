@@ -90,8 +90,11 @@ updated). Rotate/keep recovery codes accordingly.
   TLS certs if we ever use `tailscale cert`. Choose it once, deliberately.
 * Machine names — `tailscale up --hostname=<name>` defaults to the OS hostname,
   which is already good here (`homeserver-edt`, `rpi3b`). The Macs collide unless
-  renamed (`Edwards-MacBook-Max` etc. are long) → ❓ short names
-  (`mac-max`, `mac-air`) or leave them.
+  renamed (`Edwards-MacBook-Max` etc. are long) → **decided 2026-11-05:
+  `mb-<model>-<user>`**. The first is `mb-max-edt` (`tailscale set
+  --hostname=mb-max-edt`, no sudo, survives rebuilds — the name lives in
+  Tailscale's state, not in Nix; MagicDNS `mb-max-edt.tailb2aa4b.ts.net`).
+  Follow the pattern for `mb-air-edt`, `mb-pro-edwardtaylor`.
 * MagicDNS short names work only while unambiguous — two Macs named `mac` would
   break it.
 
