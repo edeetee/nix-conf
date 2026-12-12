@@ -29,6 +29,31 @@
   };
   programs.gamemode.enable = true;
 
+  # Wine/Proton sync primitives. Kernel 6.18 exposes CONFIG_NTSYNC=m but nothing
+  # loads it, so /dev/ntsync never appears and Proton falls back to esync/fsync.
+  # With the module loaded, PROTON_USE_NTSYNC=1 gives native Windows sync and
+  # measurably less stutter in D3D12 titles.
+  boot.kernelModules = [ "ntsync" ];
+
+  # vkd3d-proton and D3D12 titles map far more VMAs than the 65530 default;
+  # hitting the limit shows up as a crash or hang on first level load.
+  boot.kernel.sysctl."vm.max_map_count" = 1048576;
+
+  # Wine/Proton tooling that has to exist outside Steam:
+  #  - umu-launcher runs a Windows installer (or an AppImage's run path) without
+  #    going through Steam, and pins its own Proton build.
+  #  - winetricks + cabextract are what a game's setup.sh uses to fetch a native
+  #    d3dcompiler_47.dll into the prefix.
+  #  - vulkan-tools is the only way to confirm which RADV device the box is
+  #    actually using; pciutils answers whether Resizable BAR is live.
+  environment.systemPackages = with pkgs; [
+    umu-launcher
+    winetricks
+    cabextract
+    vulkan-tools
+    pciutils
+  ];
+
   # Workaround for nixpkgs#354513: steam-run libs missing from nix-ld context,
   # causing pressure-vessel architecture detection and wine DLL failures.
   programs.nix-ld.libraries = with pkgs; [
