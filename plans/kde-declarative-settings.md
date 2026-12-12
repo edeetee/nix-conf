@@ -422,14 +422,22 @@ the device directories (§2.1, §4.3), because that is what makes re-pairing a
 non-event. The plan is therefore really "plasma-manager *plus* a small script",
 not one or the other.
 
-### 6.2 ❓ Do we declare "never auto-suspend" at the Plasma layer too?
+### 6.2 ✅ Do we declare "never auto-suspend" at the Plasma layer too?
 
-`plans/vaultwarden.md` §1 already flags the contradiction between AGENTS.md ("the
-server sleeps aggressively") and `desktop.nix` ("Never suspend", blocked at the
-logind level). Declaring `powerdevil.AC.autoSuspend.action = "nothing"` picks a
-side at a *second* layer. **Recommend: not yet.** Encode only what is on disk
-today (display always on, power button = shut down), and settle "does this box
-sleep" once, in one plan, before asserting it in two places.
+**Settled 2026-12-13: the box does not sleep, and the logind block is the reason.**
+`plans/vaultwarden.md` §1 flagged the contradiction between AGENTS.md ("the server
+sleeps aggressively") and `desktop.nix` ("Never suspend"); it was the *docs* that
+were stale. Evidence: 76 `PM: suspend entry` lines in the journal, **none in the
+two most recent boots**, with `/etc/systemd/sleep.conf` → `AllowSuspend=no` and
+logind → `IdleAction: ignore`. AGENTS.md and `hosts/homeserver-edt/kde.nix` were
+corrected the same day.
+
+So `powerdevil.AC.autoSuspend.action` is **not needed**, and asserting it would be
+a second declaration of a fact already enforced where it cannot be bypassed (a
+KDE session can ask logind to suspend; `AllowSuspend=no` refuses). Declare it only
+if a *third* layer ever appears (a resume hook, a lid switch, a wake-on-LAN
+helper). The remaining KDE power questions are unchanged: display never blanks
+(§6.3's neighbour, already on disk) and the power button shuts down.
 
 ### 6.3 ❓ Immutable keys?
 

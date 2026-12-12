@@ -3,15 +3,18 @@
 **Status:** in progress. **Landed:** the `services.tailscale` daemon for the NixOS
 hosts (gated out of Darwin in `modules/common.nix`), the `tailscale-app` cask plus
 a login-time launch agent for the Macs (`darwin/configuration.nix`), Avahi's
-`denyInterfaces = [ "tailscale0" ]` on the homeserver, and the DNS decision
-(`--accept-dns=false` on the servers, MagicDNS on the clients — §3.6, still open
-per-host is only *which* resolver would own a `*.ts.net` stub, §3.6.1). **Not
-done:** no host is enrolled yet beyond the Macs (each NixOS host needs one
-interactive `sudo tailscale up`; `tailscaled` is `active` on `homeserver-edt`
-but `tailscale status` says `Logged out` / `NeedsLogin`), and **ZeroTier is still
-enabled on `rpi3b`** — deliberately, because it is currently the only remote path
-to that box (§3.8, §7 step 8). Decisions marked ❓ still need an answer before
-the router/ACL work.
+`denyInterfaces = [ "tailscale0" ]` on the homeserver, the DNS decision
+(`--accept-dns=false` on the servers, MagicDNS on the clients — §3.6; the only
+open part is *which* resolver would own a `*.ts.net` stub, §3.6.1, and today's
+answer is none), and **`homeserver-edt` is enrolled** (2026-12-13, one interactive
+`sudo tailscale up --accept-dns=false`): `100.77.48.49`, `CorpDNS: false` verified,
+`resolv.conf` untouched, mDNS unaffected, iPhone reachable directly over the LAN
+route. **Not done:** `rpi3b` is not enrolled (it needs the same one interactive
+`sudo tailscale up`), **`homeserver-edt` is an untagged user device and its key
+expires 2027-06-10** — §3.3's `tag:server` is now the next real task, not a
+decision, and **ZeroTier is still enabled on `rpi3b`** — deliberately, because it
+is currently the only remote path to that box (§3.8, §7 step 8). Decisions marked
+❓ still need an answer before the router/ACL work.
 
 **Goal:** reach every machine in the house from anywhere, with **no public IP, no
 port forwarding and nothing that has to stay awake**: `homeserver-edt`, `rpi3b`,
@@ -115,6 +118,23 @@ explicitly. ❓ Confirm both expiry defaults in the admin console, then **disabl
 key expiry by hand** for anything left untagged that must stay reachable
 (otherwise the failure appears months later, at the worst time).
 
+**Measured 2026-12-13 (the expiry default, and why this is now urgent):**
+`homeserver-edt` enrolled untagged, and `tailscale status --json | jq -r '.Self
+.KeyExpiry'` → `2027-06-10T21:00:37Z`, i.e. **180 days** from enrolment. Nothing
+warns you at the halfway point; the node simply stops answering one morning. Two
+ways out, in order of preference:
+
+1. **Tag it** (`sudo tailscale up --advertise-tags=tag:server`). This re-registers
+the node — the old entry must be **deleted in the console first** (or the tag
+applied with a tagged auth key), and the `100.x` address changes, so anything
+pinned to the old address is updated at the same time. Tagged nodes have expiry
+disabled.
+2. Disable expiry by hand in the console (*Machines ▸ … ▸ Disable key expiry*) if
+tagging has to wait — unmanaged console state, which is why it is second.
+
+The Macs and the phone should stay untagged and expiring: they are user devices,
+re-auth is a tap, and an unbounded key on a laptop is worse than a re-login.
+
 ### 3.4 ❓ macOS client: nix-darwin module or the GUI app
 
 | Option | Pros | Cons |
@@ -170,16 +190,16 @@ on the *Mac's* setting (on, §3.4), which resolves the name to the server's
 
 What `false` costs on this box — measured 2026-12-13, not assumed:
 
-* **No MagicDNS at all, not even FQDNs.** Spot-check 2026-12-13: `dig +noall
-  +answer mb-max-edt.tailb2aa4b.ts.net @1.1.1.1` → **NXDOMAIN**, and `ts.net`'s
-  apex NS is dnsimple with no `*.ts.net` delegation, so no tailnet zone is
-  published publicly. Tailscale's own answer to "can I skip MagicDNS" is a stub
-  pointing at the resolver ("point `*.ts.net` queries at `100.100.100.100`"),
-  not public DNS. ⚠️ That probe used the suffix recorded in §3.2 — re-run it
-  once a host is enrolled, with `tailscale status --json | jq -r .MagicDNSSuffix`,
-  so the conclusion rests on the real name and not on the plan's note. Until
-  then: anything on the box that talks to a peer uses `100.x.y.z`
-  (`tailscale status --json | jq -r '.Peer[].TailscaleIPs[0]'`).
+* **No MagicDNS at all, not even FQDNs.** Probed 2026-12-13, first with the
+  suffix quoted in §3.2 and then re-probed **after enrolment, with the suffix read
+  off the box**: `tailscale status --json | jq -r .MagicDNSSuffix` →
+  `tailb2aa4b.ts.net`, so the plan's quoted name was right, and
+  `dig +noall +answer mb-max-edt.tailb2aa4b.ts.net @1.1.1.1` still returns
+  **NXDOMAIN** (apex `ts.net` is dnsimple, with no `*.ts.net` delegation), so no
+  tailnet zone is published publicly. Tailscale's own answer to "can I skip
+  MagicDNS" is a stub pointing at the resolver ("point `*.ts.net` queries at
+  `100.100.100.100`"), not public DNS. Anything on the box that talks to a peer
+  uses `100.x.y.z` (`tailscale status --json | jq -r '.Peer[].TailscaleIPs[0]'`).
 * Tailnet split-DNS routes and search domains from the ACL do not apply (none
   defined yet; if §3.7 ever adds one, this decision has to be revisited).
 * `100.100.100.100` is not in `resolv.conf`, so `getent hosts <peer>` fails and
@@ -591,6 +611,23 @@ modprobe -n tun && lsmod | grep -c tun
 journalctl -u tailscaled -n 50
 ```
 
+Reference values from the first real enrolment, `homeserver-edt`, 2026-12-13 —
+diff against these before believing a later failure:
+
+```
+Self       100.77.48.49 / fd7a:115c:a1e0::4b34:3032
+prefs      RouteAll:false   CorpDNS:false   RunSSH:false
+address    tailscale0 up; IPv4 100.x + the fd7a:… above
+DERP       home is derp-5 (syd), 39ms; direct UDP to a LAN peer (192.168.1.31:41641)
+avahi      0 "host name conflict" lines in the 30 min after enrolment
+resolv     unchanged: 1.1.1.1, 8.8.8.8, 192.168.1.1, fe80::…%wlp5s0
+KeyExpiry  2027-06-10 — untagged, so §3.3 applies
+```
+
+Two of those are deliberate, not defaults to "fix": `RunSSH: false` (sshd stays the
+way in; `tailscale ssh` is a separate decision) and `RouteAll: false` (nothing
+advertises a route yet — the Pi's `/32`s are §3.5, still unbuilt).
+
 Tailnet-wide (from off-site — phone on **cellular**, Wi-Fi off):
 
 ```bash
@@ -666,10 +703,9 @@ week past it.
 9. ❓ Where does the authoritative ACL live — console only, a copy in this repo, or
    GitOps (§3.7)? A vendor-console-only policy is the one piece of this design
    that rule 0 cannot reach.
-10. ❓ Which MagicDNS suffix is actually in use? §3.2 and §8 both quote
-    `tailb2aa4b.ts.net`; read it from an enrolled device
-    (`tailscale status --json | jq -r .MagicDNSSuffix`) before trusting any
-    negative DNS result in §3.6.
+10. ✅ ~~Which MagicDNS suffix is in use?~~ — read off the enrolled box 2026-12-13:
+    `tailb2aa4b.ts.net`, matching §3.2 and §8. §3.6's NXDOMAIN result was then
+    re-probed with the confirmed name and still holds.
 10. ❓ Tailscale SSH on the servers (replacing the sshd key path), or keep `sshd`
     as today and use the tailnet only for transport (§6)?
 11. ❓ `remote-pi`: bind its relay/extension to the tailnet in this plan, or leave

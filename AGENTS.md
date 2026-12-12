@@ -8,11 +8,18 @@ When running pi on the server, `cd ~/dev/nix-conf` first so it loads this file.
 
 ## Server quick facts
 - SSH: `ssh homeserver-edt.local` (mDNS, zerotier also available)
-- **The server sleeps aggressively to save power (it's a ~50W idle box).** It can drop off
-the network (mDNS, ZeroTier, ping all fail) within minutes of going idle. If SSH times
-out or the host won't resolve, it is almost certainly **asleep, not broken** — wake it
-(e.g. controller input / WoL) and retry; a fresh boot takes ~1-2 min before services
-are back. Don't burn time debugging connectivity before confirming it's awake.
+- **The server must never sleep, and as of 2026-12-13 it doesn't.** Suspend is blocked
+at two layers in `hosts/homeserver-edt/desktop.nix` (`services.logind.settings
+.Login.IdleAction = "ignore"`, and `systemd.sleep.settings.Sleep.AllowSuspend`
+/`AllowHibernation`/`AllowHybridSleep` = `"no"`). Live proof: `/etc/systemd
+/sleep.conf` carries `AllowSuspend=no`, logind reports `IdleAction: ignore`, and the
+journal has **zero** `PM: suspend entry` lines in the two most recent boots. It *was*
+sleep-prone once — KDE Plasma's default idle-suspend, which dropped WiFi and made
+Avahi rename the host `homeserver-edt-2.local` — and 76 historical `PM: suspend
+entry` lines remain from that era. So if SSH times out or the name won't resolve,
+it is **not asleep**: it is a bug (check the WiFi link, NetworkManager, and
+`journalctl -u avahi-daemon | grep -i conflict`) and waiting for it to wake will
+never help. This bullet claimed the opposite until 2026-12-13.
 - Audio: see `hosts/homeserver-edt/AUDIO.md` — PipeWire, rtkit, Wine/Proton latency tuning
 - Audio is HDMI out to Sony TV via Navi 21/23 GPU
 - Steam launches via `steam-on-demand.service` (controller-triggered)

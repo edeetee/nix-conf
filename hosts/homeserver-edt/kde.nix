@@ -20,10 +20,11 @@
 # plans/kde-declarative-settings.md §6):
 #
 #   * powerdevil.AC.autoSuspend.action — "never suspend" is already enforced at
-#     the logind level in desktop.nix, and whether this box sleeps at all is
-#     disputed (AGENTS.md says it sleeps aggressively, desktop.nix says never
-#     — plans/vaultwarden.md §1 flags the same contradiction). Settle it once
-#     before asserting it at a second layer.
+#     the logind level in desktop.nix, and that layer is authoritative: measured
+#     2026-12-13, the journal has no `PM: suspend entry` in the last two boots
+#     (only 76 from the era before the logind block landed). Asserting it here
+#     as well is unblocked now, but it would be the second copy of a fact that
+#     needs no copy — see plans/kde-declarative-settings.md §6.2.
 #   * powerdevil.AC.dimDisplay — KDE's default (dim on idle) currently stands.
 #   * immutableByDefault — that is what *enforces* a value against the GUI;
 #     these are merely declared for now.
