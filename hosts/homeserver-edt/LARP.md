@@ -81,11 +81,26 @@ stable. The runtime needs no extra system libraries on NixOS: it bundles its own
 ## The unattended extraction (runtime-only, on purpose)
 
 `~/bin/larp-extract.sh` as transient unit `larp-extract.service` polls the
-torrent, starts it if it lands `Idle`, waits for `MD5`/`Verify` to arrive, runs
-`md5sum -c` (well-formed entries only, so a format quirk cannot look like
-corruption), refuses a non-empty target, runs the repack's own `setup.exe`
-silently via `umu-run` + Proton 11.0, verifies the result against the file
-sizes above, then **powers the box off** either way.
+torrent, starts it if it lands `Idle`, checks the `MD5/` list, runs `md5sum -c`,
+refuses a non-empty target, runs the repack's own `setup.exe` silently via
+`umu-run` + Proton 11.0, verifies the result against the file sizes above, then
+**powers the box off on failure** (a successful install leaves it up, so the
+game can be launched without a WoL round trip; `SHUTDOWN_ON_SUCCESS=1` overrides
+that, `NO_SHUTDOWN=1` disables power-off entirely).
+
+Two bugs bit the first run (2026-12-13 00:05), both fixed in the script:
+
+- **`/TASKS=` was passed empty.** In Inno Setup an *empty* task list selects no
+tasks (an absent parameter means the defaults), and this repack gates the
+`fg-*.bin` payload on tasks. The installer therefore wrote only `unins000.exe`
+and `_Redist/`, declared "Installation process succeeded" one minute in, and
+left 2.0 MB in the target — while exiting `rc=0`, so only the post-check
+(`game_scarlett_master.exe` missing) caught it. Do not re-add `/TASKS=`.
+- **The MD5 check never ran.** The list is `MD5/fitgirl-bins.md5`, but the script
+tested `-s "$SRC/MD5"` — true for a *directory* — then fed that directory to
+`tr`, so the cleaned list was empty and it logged "no recognisable entries
+(format?)". The list is QuickSFV format (`<hash> *..\fg-01.bin`), so it is now
+normalised to `md5sum`'s `<hash>  fg-01.bin` with the repack dir as CWD.
 
 It is a runtime artefact rather than a NixOS unit because AGENTS.md rule 9
 forbids temporary modules that land on `origin/main`.
@@ -95,6 +110,13 @@ tail -f /mnt/hdd/games/larp-extract.log          # watcher
 less /mnt/hdd/games/fitgirl-install.log          # Inno Setup's own log
 XDG_RUNTIME_DIR=/run/user/1000 systemctl --user stop larp-extract   # abort + cancel shutdown
 rm -f ~/bin/larp-extract.sh                       # remove entirely
+```
+
+The installer runs `/VERYSILENT`, so the log is thin while it works — the
+reliable progress signal is the target growing (208 GB is the finished size):
+
+```bash
+ssh homeserver-edt.local 'du -sh /mnt/hdd/games/GTAVI; tail -n 3 /mnt/hdd/games/larp-extract.log'
 ```
 
 Power-off permission is a polkit rule in `desktop.nix` (commit `2fa9034`,
