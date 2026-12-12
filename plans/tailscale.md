@@ -64,7 +64,7 @@ asserting it.
 | Cockpit `:9090`, homepage `:80`/`:8082`, nginx, jellyfin all listen on the LAN | `hosts/homeserver-edt/services.nix` | Same hazard, lower stakes. Decide destinations per ACL, not per subnet. |
 | `homeserver-edt` sleep behaviour; `rpi3b` is the always-on box | `AGENTS.md` §server quick facts, `hosts/rpi3b/default.nix` | A subnet router and an exit node must be awake → they live on `rpi3b`. Do not make the homeserver the router. |
 | Avahi on the homeserver has already been broken once by address churn: `ipv6 = false` with a comment about `host-name conflict` and commit `fa8a598` (ZeroTier reflection) | `hosts/homeserver-edt/networking.nix` | Adding `tailscale0` (which carries a stable `fd7a:…` address) is exactly the class of change that triggered this. Verify, and plan `services.avahi.denyInterfaces = [ "tailscale0" ]`. |
-| Explicit `networking.nameservers = [ "1.1.1.1" "8.8.8.8" ]` + `nssmdns4/6` | same file | Tailscale wants to own DNS on the host (MagicDNS `100.100.100.100`). Decide `--accept-dns` per host (§3.6) instead of letting the last writer win. |
+| Explicit `networking.nameservers = [ "1.1.1.1" "8.8.8.8" ]` + `nssmdns4/6` | same file | Tailscale wants to own DNS on the host (MagicDNS `100.100.100.100`). **Settled per host in §3.6:** `--accept-dns=false` on both NixOS hosts, so the last writer stays NetworkManager's dispatcher. |
 | sops exists **only** on the homeserver: `modules/nixos/sops.nix` hardcodes `../../hosts/homeserver-edt/secrets.yaml`, `rpi3b` imports no sops module and has no secrets file | `modules/nixos/sops.nix`, `flake.nix`, `hosts/rpi3b/default.nix` | An auth key cannot simply go in "the" secrets file. Either the Pi logs in interactively (§5.2, recommended), or sops is wired to the Pi first (recipe: `plans/vaultwarden.md` §4.4). |
 | `rpi3b` is aarch64, built on the homeserver through qemu-user and deployed with `nixos-rebuild --target-host` | `hosts/rpi3b/install.md`, `flake.nix` comment | Verification has to use that path, and `tun` must exist on the Pi's kernel (`nixos-hardware` raspberry-pi-3) — check, don't assume. |
 | `sink-pi` is a **split flake** (`sink-pi/flake.nix`, private `sink` input), deployed by `scripts/sink-pi-switch.sh` | `flake.nix` comment, `hosts/sink-pi/README.md` | Optional membership (§5.6) is a change to that flake + its scripts, not to this one. |
@@ -170,11 +170,16 @@ on the *Mac's* setting (on, §3.4), which resolves the name to the server's
 
 What `false` costs on this box — measured 2026-12-13, not assumed:
 
-* **No MagicDNS at all, not even FQDNs.** `dig +noall +answer
-  mb-max-edt.tailb2aa4b.ts.net @1.1.1.1` returns **NXDOMAIN**, and `ts.net`'s
-  apex NS is dnsimple with no per-tailnet delegation, so there is *no* public-DNS
-  fallback for a tailnet name. Anything on the box that talks to a peer must use
-  `100.x.y.z` (`tailscale status --json | jq -r '.Peer[].TailscaleIPs[0]'`).
+* **No MagicDNS at all, not even FQDNs.** Spot-check 2026-12-13: `dig +noall
+  +answer mb-max-edt.tailb2aa4b.ts.net @1.1.1.1` → **NXDOMAIN**, and `ts.net`'s
+  apex NS is dnsimple with no `*.ts.net` delegation, so no tailnet zone is
+  published publicly. Tailscale's own answer to "can I skip MagicDNS" is a stub
+  pointing at the resolver ("point `*.ts.net` queries at `100.100.100.100`"),
+  not public DNS. ⚠️ That probe used the suffix recorded in §3.2 — re-run it
+  once a host is enrolled, with `tailscale status --json | jq -r .MagicDNSSuffix`,
+  so the conclusion rests on the real name and not on the plan's note. Until
+  then: anything on the box that talks to a peer uses `100.x.y.z`
+  (`tailscale status --json | jq -r '.Peer[].TailscaleIPs[0]'`).
 * Tailnet split-DNS routes and search domains from the ACL do not apply (none
   defined yet; if §3.7 ever adds one, this decision has to be revisited).
 * `100.100.100.100` is not in `resolv.conf`, so `getent hosts <peer>` fails and
@@ -603,6 +608,7 @@ resolvectl status 2>/dev/null || cat /etc/resolv.conf   # accept-dns=false ⇒ s
 tailscale debug prefs | grep -i corpsdns                    # expect "CorpDNS": false
                                                             # (a bare `tailscale up` resets it, §3.6)
 getent hosts mb-max-edt.tailb2aa4b.ts.net                   # expect NOTHING: no MagicDNS here
+                                                            # (suffix: §3.2, confirm with .MagicDNSSuffix)
 tailscale status --json | jq -r '.Peer[].TailscaleIPs[0]'   # these resolve; names do not
 journalctl -u avahi-daemon --since -10min | grep -i conflict   # must be empty
 avahi-browse -a -t | head                                            # still publishes LAN-side
@@ -650,14 +656,20 @@ week past it.
    actually enrolled (§3.4)?
 5. ❓ Routes: `/32`s, the whole `/24`, or no routes at all (§3.5)? If the whole
    LAN is wanted, do the transmission auth / cockpit origins work first.
-6. ❓ DNS: `accept-dns=false` on the homeserver and true elsewhere, or one policy
-   everywhere (§3.6)?
+6. ✅ ~~DNS policy (§3.6)~~ — settled: `--accept-dns=false` on both NixOS hosts,
+   MagicDNS on the Macs and the phone. Still open: whether a `*.ts.net` stub is
+   ever worth owning a resolver for on the homeserver (§3.6.1) — today's answer
+   is no.
 7. ❓ Does the ZeroTier network `smart-access-rds` overlap `192.168.1.0/24` (§3.8)?
    This decides whether the two overlays can coexist during the migration.
 8. ❓ Should `rpi3b` get sops (option C in §5.2) so a re-image rejoins unattended?
 9. ❓ Where does the authoritative ACL live — console only, a copy in this repo, or
    GitOps (§3.7)? A vendor-console-only policy is the one piece of this design
    that rule 0 cannot reach.
+10. ❓ Which MagicDNS suffix is actually in use? §3.2 and §8 both quote
+    `tailb2aa4b.ts.net`; read it from an enrolled device
+    (`tailscale status --json | jq -r .MagicDNSSuffix`) before trusting any
+    negative DNS result in §3.6.
 10. ❓ Tailscale SSH on the servers (replacing the sshd key path), or keep `sshd`
     as today and use the tailnet only for transport (§6)?
 11. ❓ `remote-pi`: bind its relay/extension to the tailnet in this plan, or leave
