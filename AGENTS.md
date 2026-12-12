@@ -76,6 +76,21 @@ passwordless rule, so the **first** deploy of that module has to go through
 NOPASSWD rule for something that installs a configuration out of a user-writable
 directory is passwordless root for `edeetee`.
 
+**The server's checkout is permanently dirty**, so `git pull --rebase` — and
+therefore `deploy-server.sh`'s own pull step — aborts with "You have unstaged
+changes". `hosts/homeserver-edt/pi-agent/` holds the pi agent's *live* state
+(`settings.json`, `sessions/`, `auth.json`, `bin/`, `npm/`), which is tracked or
+untracked-but-written continuously. Either pull with `--autostash` first, or run
+the switch directly:
+
+```bash
+ssh homeserver-edt.local 'cd ~/dev/nix-conf && git pull --rebase --autostash'
+ssh homeserver-edt.local 'sudo -n "$(readlink -f "$(command -v nixos-deploy)")"'
+```
+
+The second line needs the **resolved store path**: `sudo` matches the literal
+command, so a bare `sudo nixos-deploy` does not match the NOPASSWD rule.
+
 `deploy-server.sh` also runs a pre-flight: every `sops.secrets.<name>` declared in
 the checkout must exist in `hosts/homeserver-edt/secrets.yaml`. sops-nix catches
 that while *building* `manifest.json`, i.e. before anything is switched, so the
@@ -286,6 +301,7 @@ hosts/
     AUDIO.md               — PipeWire/Wine latency notes; how the audio stack is tuned
     AIRPLAY.md             — AirPlay audio + screen mirroring + now-playing display
     TV-MEDIA.md            — casting to the TV, the phone remote, playing Mac files
+    LARP.md                — GTA VI via the LarpXmem layer: state, decisions, follow-ups
   rpi3b/                   — Raspberry Pi 3B, lean always-on agent host over zerotier
     default.nix            — entrypoint (minimal, no commonModules)
     hardware-configuration.nix — SD root by label (NIXOS_SD)
