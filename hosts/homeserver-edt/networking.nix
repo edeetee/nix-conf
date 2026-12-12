@@ -66,8 +66,10 @@
     # Caveat: nixpkgs applies extraUpFlags *only* when authKeyFile is set. This
     # host has none (the node key is one interactive `sudo tailscale up`), so
     # these flags are applied by hand with the same flags and this is the record
-    # of intent — `tailscale debug prefs` is what proves it took. Add
-    # authKeyFile + sops if that hand step becomes a nuisance (plan §5.3).
+    # of intent — `tailscale debug prefs | grep -i corpsdns` (`"CorpDNS": false`)
+    # is what proves it took, and a later bare `tailscale up` resets it. Add
+    # authKeyFile + sops if that hand step becomes a nuisance (plan §5.3); why
+    # `false` here and MagicDNS on the Macs is plan §3.6.
     extraUpFlags = [ "--accept-dns=false" ];
   };
 

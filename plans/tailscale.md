@@ -2,12 +2,16 @@
 
 **Status:** in progress. **Landed:** the `services.tailscale` daemon for the NixOS
 hosts (gated out of Darwin in `modules/common.nix`), the `tailscale-app` cask plus
-a login-time launch agent for the Macs (`darwin/configuration.nix`), and Avahi's
-`denyInterfaces = [ "tailscale0" ]` on the homeserver. **Not done:** no host is
-enrolled yet beyond the Macs (each NixOS host needs one interactive
-`sudo tailscale up`), and **ZeroTier is still enabled on `rpi3b`** — deliberately,
-because it is currently the only remote path to that box (§3.8, §7 step 8).
-Decisions marked ❓ still need an answer before the router/ACL work.
+a login-time launch agent for the Macs (`darwin/configuration.nix`), Avahi's
+`denyInterfaces = [ "tailscale0" ]` on the homeserver, and the DNS decision
+(`--accept-dns=false` on the servers, MagicDNS on the clients — §3.6, still open
+per-host is only *which* resolver would own a `*.ts.net` stub, §3.6.1). **Not
+done:** no host is enrolled yet beyond the Macs (each NixOS host needs one
+interactive `sudo tailscale up`; `tailscaled` is `active` on `homeserver-edt`
+but `tailscale status` says `Logged out` / `NeedsLogin`), and **ZeroTier is still
+enabled on `rpi3b`** — deliberately, because it is currently the only remote path
+to that box (§3.8, §7 step 8). Decisions marked ❓ still need an answer before
+the router/ACL work.
 
 **Goal:** reach every machine in the house from anywhere, with **no public IP, no
 port forwarding and nothing that has to stay awake**: `homeserver-edt`, `rpi3b`,
@@ -148,18 +152,92 @@ Also the reason to do this at all: with the LAN reachable, the `remote-pi` relay
 (from the private-network discussion) can point at the tailnet address instead of
 the public relay, which is the hardening that conversation ended on.
 
-### 3.6 ❓ DNS: MagicDNS versus the hand-picked resolvers, and Avahi
+### 3.6 ✅ DNS: `--accept-dns=false` on the servers, MagicDNS on the clients
 
-| Option | Effect |
-| --- | --- |
-| `--accept-dns=true` (default) | `rpi3b.<tailnet>.ts.net` and short names resolve; tailscaled manages the host resolver. On the homeserver this fights `networking.nameservers` + `nssmdns` and can re-open the Avahi host-name-conflict history. |
-| `--accept-dns=false` | Keeps `1.1.1.1`/`8.8.8.8` and mDNS exactly as today; reach tailnet machines by `100.x` address. |
+*(Answered 2026-12-13. The other half of the question — which resolver answers
+on `homeserver-edt` if we ever want to resolve `*.ts.net` names — is §3.6.1 and
+is still ❓.)*
 
-Recommendation: accept DNS on the Macs and the phone (nice names, no mDNS), and
-**`--accept-dns=false` on `homeserver-edt`** (it publishes mDNS and has a history
-here), with `services.avahi.denyInterfaces = [ "tailscale0" ]` on any host running
-Avahi so the tailnet address is never announced on the LAN. Verify with
-`journalctl -u avahi-daemon | grep -i conflict` (§8).
+`--accept-dns` only ever governs **the host's own resolver**. It says nothing
+about inbound reachability: whether a Mac can `ssh` to `homeserver-edt` depends
+on the *Mac's* setting (on, §3.4), which resolves the name to the server's
+`100.x` and then connects. So the two ends can disagree, and here they do.
+
+| Host | Setting | Why |
+| --- | --- | --- |
+| Macs, phone | accept DNS (default) | Names instead of `100.x`, and no mDNS off-LAN — that is the whole point of the tailnet for a laptop. |
+| `homeserver-edt`, `rpi3b` | `--accept-dns=false` | Both publish mDNS (`nssmdns4/6`, Avahi) and both have a hostname-conflict history; the resolver here is the one part of the box with a track record of breaking. `100.x` is a fine address. |
+
+What `false` costs on this box — measured 2026-12-13, not assumed:
+
+* **No MagicDNS at all, not even FQDNs.** `dig +noall +answer
+  mb-max-edt.tailb2aa4b.ts.net @1.1.1.1` returns **NXDOMAIN**, and `ts.net`'s
+  apex NS is dnsimple with no per-tailnet delegation, so there is *no* public-DNS
+  fallback for a tailnet name. Anything on the box that talks to a peer must use
+  `100.x.y.z` (`tailscale status --json | jq -r '.Peer[].TailscaleIPs[0]'`).
+* Tailnet split-DNS routes and search domains from the ACL do not apply (none
+  defined yet; if §3.7 ever adds one, this decision has to be revisited).
+* `100.100.100.100` is not in `resolv.conf`, so `getent hosts <peer>` fails and
+  `tailscale status`'s *name* column is inert as a resolver — it is still a fine
+  way to read the addresses.
+
+What it leaves alone: routing and `--accept-routes`, the exit node, ACLs, key
+expiry, `tailscale serve`/`cert` (DNS-01 goes through the API, not the local
+resolver) — and, the point of choosing it, `/etc/resolv.conf` exactly as NM's
+`dispatcher.d/02overridedns` writes it from `insertNameservers`:
+
+```
+nameserver 1.1.1.1
+nameserver 8.8.8.8
+nameserver 192.168.1.1                       # router, kept as DHCP fallback
+nameserver fe80::e246:eeff:fe2b:9e20%wlp5s0  # RA
+```
+
+The alternative reads like a merge but is a fight: tailscaled wants to write
+`resolv.conf`, while NM's dispatcher rewrites it on **every** NM event (DHCP
+renew included), so the resolver would flip between `100.100.100.100` and
+Cloudflare depending on event order. Address/DNS churn is the exact class of
+change that renamed this host to `homeserver-edt-2.local` twice (`fa8a598`, and
+the `host-name conflict` note in `hosts/homeserver-edt/networking.nix`).
+Tailscale's FAQ scopes the overwrite narrowly — "only when MagicDNS is enabled
+in the tailnet, `--accept-dns` is enabled, and there doesn't appear to be a DNS
+manager running" — which is a second reason not to rely on it here: NM *is* a
+DNS manager, so the outcome is ordering-dependent rather than declared.
+
+⚠️ **The flag is prefs, not config.** The module can only pass it through
+`extraUpFlags`, which nixpkgs applies **only when `authKeyFile` is set** — and
+this host has none (the node key is one interactive `sudo tailscale up`). So a
+later bare `sudo tailscale up`, or `tailscale set --accept-dns=true`, silently
+restores the default. The record of intent lives in
+`hosts/homeserver-edt/networking.nix`; the record of *fact* is:
+
+```bash
+tailscale debug prefs | grep -i corpsdns     # expect "CorpDNS": false
+```
+
+### 3.6.1 ❓ The resolver for `*.ts.net`, if names are ever wanted
+
+MagicDNS keeps answering at `100.100.100.100` (`fd7a:115c:a1e0::53`) **even with
+`--accept-dns=false`**, as long as it is enabled in the tailnet console — so a
+narrow stub is possible without handing the resolver over. The question is only
+which daemon owns the stub, because `resolv.conf` here is written by an NM
+dispatcher script that would clobber anything it disagrees with.
+
+| Option | Effect | Cost |
+| --- | --- | --- |
+| `services.resolved` + `networkmanager.dns = "systemd-resolved"`, then `~ts.net` → `100.100.100.100` as a split-DNS domain | `resolv.conf` → `127.0.0.53`; per-domain routing; everything else still `1.1.1.1`/`8.8.8.8` | **`insertNameservers` stops being the mechanism.** Its dispatcher script writes `resolv.conf` directly, so DNS intent has to move to `networking.nameservers` + resolved, and the per-link split domain needs a deliberate `resolvectl`/link config rather than a two-line diff. |
+| `services.dnsmasq` on `127.0.0.1` with `server=/ts.net/100.100.100.100` | Same shape, one more daemon | Same clobber problem, plus NM still owns the file. |
+| `--accept-dns=true` | Names just work | The fight above; rejected in §3.6. |
+| Nothing: `100.x` addresses, or a single `/etc/hosts` line for the two peers that matter | Zero risk, zero moving parts | Names drift if an address ever changes; `/etc/hosts` is unmanaged state (rule 0). |
+
+Verdict: **nothing today.** No process on this box needs a peer's *name*, and
+this is the resolver that has already broken mDNS twice. If it becomes
+necessary, land option 1 as one deliberate change with the §8 mDNS checks as the
+gate — not a runtime `resolvectl dns` tweak, which the next NM event discards.
+
+`services.avahi.denyInterfaces = [ "tailscale0" ]` stays regardless of which
+way §3.6.1 goes: the tailnet address must never be announced on the LAN. Verify
+with `journalctl -u avahi-daemon | grep -i conflict` (§8).
 
 ### 3.7 ❓ ACL policy
 
@@ -522,6 +600,10 @@ DNS and mDNS, on `homeserver-edt`:
 
 ```bash
 resolvectl status 2>/dev/null || cat /etc/resolv.conf   # accept-dns=false ⇒ still 1.1.1.1
+tailscale debug prefs | grep -i corpsdns                    # expect "CorpDNS": false
+                                                            # (a bare `tailscale up` resets it, §3.6)
+getent hosts mb-max-edt.tailb2aa4b.ts.net                   # expect NOTHING: no MagicDNS here
+tailscale status --json | jq -r '.Peer[].TailscaleIPs[0]'   # these resolve; names do not
 journalctl -u avahi-daemon --since -10min | grep -i conflict   # must be empty
 avahi-browse -a -t | head                                            # still publishes LAN-side
 ```
