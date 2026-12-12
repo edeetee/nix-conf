@@ -3,7 +3,7 @@
     "deepseek": {
       "baseUrl": "https://api.deepseek.com",
       "api": "openai-completions",
-      "apiKey": "$DEEPSEEK_API_KEY",
+      "apiKey": "!cat /run/secrets/deepseek-api-key",
       "models": [
         {
           "id": "deepseek-v4-pro",
