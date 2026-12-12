@@ -126,4 +126,25 @@
   # session above, because the per-user PipeWire socket is only reachable from
   # there. Details and troubleshooting: AUDIO.md / AIRPLAY.md.
   services.airplay.enable = true;
+
+  # ── Unattended power-off ───────────────────────────────────────────────
+  # Long jobs here (a repack extraction runs an hour or more) run in a transient
+  # *user unit*, not a login session, so polkit's "active session" allowance for
+  # power-off does not apply to them, and the NOPASSWD sudo rules grant
+  # `systemctl reboot` rather than poweroff. Grant this one user the two shutdown
+  # actions instead of widening sudo: shutdown is an availability action, not
+  # privilege escalation, and it lets a job that finishes at night leave the box
+  # powered down rather than idling at ~50 W until someone notices.
+  #
+  # Deliberately excludes suspend/hibernate: this host must never sleep (see the
+  # logind block above), and those actions are separate polkit ids anyway.
+  security.polkit.extraConfig = ''
+    polkit.addRule(function(action, subject) {
+      if ((action.id == "org.freedesktop.login1.power-off" ||
+           action.id == "org.freedesktop.login1.power-off-multiple-sessions") &&
+          subject.user == "edeetee") {
+        return polkit.Result.YES;
+      }
+    });
+  '';
 }
