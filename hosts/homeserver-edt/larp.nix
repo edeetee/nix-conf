@@ -15,6 +15,30 @@
 #
 # The launcher reads its settings from ~/.config/larp/linux.env. That file is
 # seeded on first run and then left alone, so hand edits win over what is below.
+#
+# Follow-ups, measured rather than assumed, deliberately not done yet:
+#
+#  * Resizable BAR is OFF. The card advertises up to 16 GB
+#    (/sys/bus/pci/devices/0000:03:00.0/resource0_resize = 0x7f00) but the live
+#    BAR is 256 MB, so this fork's default-on LARP_REBAR_TAKEN and
+#    LARP_REBAR_BUFOBJ paths write into staging copies instead of directly into
+#    D3D12_HEAP_TYPE_GPU_UPLOAD. Enabling it is a BIOS change on the ASRock
+#    B460M-ITX/ac (BIOS P1.60): Advanced -> PCI Subsystem Settings -> Above 4G
+#    Decoding = Enabled, Re-Size BAR Support (ASRock calls it C.A.M.) = Auto,
+#    with Boot -> CSM = Disabled. It needs a reboot, so never do it while a
+#    download is mid-flight, and have a clear-CMOS plan in case the board stops
+#    POSTing. Verify afterwards with:
+#      lspci -vv | grep -i "prefetchable.*size="   # 8G/12G/16G, not 256M
+#    Expect one slow first launch after the change: the vkd3d/pipeline caches
+#    are scoped by adapter and driver identity.
+#
+#  * A sched_ext scheduler (scx_lavd) is not worth trying yet. The GPU runs at
+#    95-99% utilisation (the fork's own numbers), so the CPU is not the
+#    bottleneck: the gain would be frame-time consistency, not frame rate, and
+#    it would apply to Kodi/llama.cpp/transmission as well unless scoped
+#    per-game. If it is ever tried: `services.scx.enable = true` plus
+#    `services.scx.scheduler = "scx_lavd"`, one line and reversible, judged with
+#    the in-game F9 overlay rather than by claim.
 { pkgs, lib, ... }:
 let
   appimage = "/home/edeetee/Apps/LarpXmem-x86_64.AppImage";
