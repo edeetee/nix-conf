@@ -2,5 +2,12 @@
   "packages": [
     "npm:@hypabolic/pi-hypa",
     "npm:pi-web-access"
-  ]
+  ],
+  "defaultProvider": "deepseek",
+  "defaultModel": "deepseek-flash",
+  "defaultThinkingLevel": "medium",
+  "lastChangelogVersion": "1.10.0",
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.18.0"
+  }
 }
