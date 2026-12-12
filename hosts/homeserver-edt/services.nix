@@ -41,6 +41,13 @@ in
       # cleanup. Downloads are throwaway data on a LAN box; let the owner delete
       # them.
       umask = 0;
+      # Transmission's defaults are desktop-tuned: a per-torrent peer cap of 50
+      # throttles a swarm that offers 240 peers (measured 2.6 MB/s on the GTA VI
+      # repack, sitting at exactly 49 peers), and a 4 MiB write cache is thin for
+      # a spinning disk absorbing 158 GB from dozens of peers.
+      peer-limit-global = 400;
+      peer-limit-per-torrent = 150;
+      cache-size-mb = 64;
     };
   };
 
