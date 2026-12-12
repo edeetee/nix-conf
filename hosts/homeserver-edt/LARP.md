@@ -83,10 +83,11 @@ stable. The runtime needs no extra system libraries on NixOS: it bundles its own
 `~/bin/larp-extract.sh` as transient unit `larp-extract.service` polls the
 torrent, starts it if it lands `Idle`, checks the `MD5/` list, runs `md5sum -c`,
 refuses a non-empty target, runs the repack's own `setup.exe` silently via
-`umu-run` + Proton 11.0, verifies the result against the file sizes above, then
-**powers the box off on failure** (a successful install leaves it up, so the
-game can be launched without a WoL round trip; `SHUTDOWN_ON_SUCCESS=1` overrides
-that, `NO_SHUTDOWN=1` disables power-off entirely).
+`umu-run` + Proton 11.0, verifies the result against the file sizes above, and
+exits. **It never powers the box off** — not on success, not on failure: that is
+the owner's call, and a surprise shutdown costs a WoL round trip and hides the
+result. (The `org.freedesktop.login1.power-off` polkit rule in `desktop.nix`,
+commit `2fa9034`, is no longer needed by this script; it is harmless and stays.)
 
 Two bugs bit the first run (2026-12-13 00:05), both fixed in the script:
 
@@ -108,7 +109,7 @@ forbids temporary modules that land on `origin/main`.
 ```bash
 tail -f /mnt/hdd/games/larp-extract.log          # watcher
 less /mnt/hdd/games/fitgirl-install.log          # Inno Setup's own log
-XDG_RUNTIME_DIR=/run/user/1000 systemctl --user stop larp-extract   # abort + cancel shutdown
+XDG_RUNTIME_DIR=/run/user/1000 systemctl --user stop larp-extract   # abort (box stays up)
 rm -f ~/bin/larp-extract.sh                       # remove entirely
 ```
 
