@@ -6,10 +6,28 @@ and is meant to be deleted once the game runs.
 
 ## State in one paragraph
 
-**Nothing is installed.** `/mnt/hdd/games/GTAVI` is empty. The repack source is
-intact and verified. A FitGirl setup GUI may be sitting on the TV (unit `fg-gui`,
-started 08:44) waiting for a human to click through — check that first. Every
-headless attempt so far failed for two different, understood reasons (below).
+**Nothing is installed.** `/mnt/hdd/games/GTAVI` holds 2.1 MB (uninstaller +
+`_Redist`) from the wizard run at 08:48. The repack source is intact and
+verified. **All three installer paths are now disproved** — silent, extractor,
+and the click-through wizard — and the remaining route is `unfit` (step 2).
+
+## All installer paths are disproved
+
+The wizard was opened on the TV at 08:44 (`fg-gui`, `umu-run` + Proton 11.0 on
+`DISPLAY=:0`), clicked through by hand, and at 08:48:13 its own log ends the same
+way the silent run did:
+
+```
+Filename: C:\users\Public\Desktop\Grand Theft Auto VI.lnk
+Installation process succeeded.
+```
+
+with 2.1 MB in the target. So even the interactive wizard does not unpack this
+pack on this Wine: FitGirl's `setup.exe` makes a null call right after loading
+`ISDone.dll` (documented as failing in every Wine build tried, incl. Heroic
+Wine 11.18, CrossOver 23.7.1, GPTK 3.0), the installer swallows it, and reports
+success after its five unconditional files. `fitgirl-install.log` and
+`fitgirl-gui.log` both show that identical tail.
 
 ## Ground truth
 
@@ -98,11 +116,8 @@ call `systemctl poweroff`, by request.
 
 ## Next steps, in order
 
-1. If `fg-gui` is up: let the human finish the wizard (tick "limit installer to
-   2 GB RAM", keep `/DIR=Z:\mnt\hdd\games\GTAVI`, then Install). Watch
-   `fitgirl-gui.log` for `-- File entry --` lines and `du -sh` growth toward
-   208 GB. Close Kodi first (15 GB RAM).
-2. If the wizard errors: run `unfit` (it already knows this repack class):
+1. Run `unfit` — the only remaining path, and the one that implements the fix
+   for the `anim.rpf` failure:
 
    ```bash
    nix shell nixpkgs#python3 nixpkgs#wineWow64Packages.stable nixpkgs#xorg.xvfb \
@@ -112,7 +127,13 @@ call `systemctl poweroff`, by request.
    It clears the target itself, skips the bin re-hash (`--skip-md5`; verified at
    07:28), stages the bare-name codec programs, unpacks, replays post-install and
    verifies. It needs network on first use (downloads its pinned extractor into
-   `~/.local/share/unfit`).
+   `~/.local/share/unfit`). The previous attempt was stopped while still on
+   "downloading fitgirl-extractor 0.2.1" — that is expected, not a failure.
+   Watch `/mnt/hdd/games/unfit.log` and `du -sh /mnt/hdd/games/GTAVI` (208 GB is
+   done).
+2. If `unfit` also fails on the same volumes, then FitGirl's codec programs are
+   not the problem and the next move is a Wine build closer to the tested one
+   (`wineWowPackages`, from source — see Traps), *not* another extractor run.
 3. Verify the tree by hand, whatever produced it:
 
    ```bash
@@ -154,5 +175,5 @@ server with the copy placed in the server's
 cd ~/dev/nix-conf && pi --session --home-edeetee-dev-nix-conf--/<file>.jsonl
 ```
 
-The last action was opening the wizard on the TV; everything before it is logs,
-not opinions.
+The last action was opening the wizard on the TV and watching it also install
+nothing; everything before it is logs, not opinions.
