@@ -59,6 +59,15 @@ let
     LARP_CONSOLE = "series-s";
     LARP_STREAM_BUDGET = "3000";
 
+    # Output size. This is already what `series-s` picks (upstream: series-s =
+    # 1920x1080, series-x = 3840x2160), so the line is an explicit statement of
+    # intent rather than a change; the other presets are 4k/2160p, 1440p, 936p,
+    # 720p. Supported non-native sizes are auto-patched for the UI render-target
+    # pool, but render targets are still more VRAM than the console's own 1080p
+    # budget accounts for, so do not raise this to reduce load. The launcher's
+    # F10 -> Picture menu writes a different override at runtime.
+    LARP_RESOLUTION = "1080p";
+
     # Xbox pad on the Microsoft 2.4GHz dongle (/dev/input/js0).
     LARP_PROMPTS = "xbox";
 

@@ -43,6 +43,10 @@ stable. The runtime needs no extra system libraries on NixOS: it bundles its own
   (3000)** because the dump is a Series X build.
 - **`PROTON_USE_NTSYNC=1`** plus the `ntsync` kernel module in
   `modules/nixos/steam.nix`. Without both, Proton falls back to esync/fsync.
+- **`LARP_RESOLUTION=1080p`**, stated explicitly even though `series-s` already
+  outputs `1920x1080` (only `series-x` is 4K). The presets are `4k`/`2160p`,
+  `1440p`, `1080p`, `936p`, `720p`; the launcher's **F10 → Picture → Output
+  Resolution** writes its own override, which wins over the seeded file.
 - **Caches on NVMe, game on HDD**: 208 GB cannot fit the 59 GB NVMe, and the
   pipeline cache is random reads that a spinning disk does badly.
 
