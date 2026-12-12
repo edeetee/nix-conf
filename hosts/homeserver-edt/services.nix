@@ -34,6 +34,13 @@ in
       rpc-host-whitelist-enabled = false;
       rpc-port = 9091;
       rpc-bind-address = "0.0.0.0";
+      # tmpfiles creates download-dir as 0777 edeetee:users, but the daemon's
+      # own umask (0022 + its `transmission` group) made every download
+      # transmission:transmission 0755 — so nothing but root could delete a
+      # finished torrent's contents. That forced an RPC dance or sudo for every
+      # cleanup. Downloads are throwaway data on a LAN box; let the owner delete
+      # them.
+      umask = 0;
     };
   };
 
