@@ -6,56 +6,38 @@
       "apiKey": "!cat /run/secrets/deepseek-api-key",
       "models": [
         {
-          "id": "deepseek-v4-pro",
-          "name": "DeepSeek V4 Pro",
+          "id": "deepseek-flash",
+          "name": "DeepSeek V4.1 Flash",
           "contextWindow": 1000000,
           "maxTokens": 384000,
-          "input": ["text"],
+          "input": ["text", "image"],
           "reasoning": true,
           "cost": {
-            "input": 1.74,
-            "output": 3.48,
-            "cacheRead": 0.145,
+            "input": 0.3,
+            "output": 1.2,
+            "cacheRead": 0.006,
             "cacheWrite": 0
           },
           "compat": {
             "requiresReasoningContentOnAssistantMessages": true,
-            "thinkingFormat": "deepseek",
-            "reasoningEffortMap": {
-              "minimal": "high",
-              "low": "high",
-              "medium": "high",
-              "high": "high",
-              "xhigh": "max"
-            }
+            "thinkingFormat": "deepseek"
           }
-        },
-        {
-          "id": "deepseek-v4-flash",
-          "name": "DeepSeek V4 Flash",
-          "contextWindow": 1000000,
-          "maxTokens": 384000,
-          "input": ["text"],
-          "reasoning": true,
-          "cost": {
-            "input": 0.14,
-            "output": 0.28,
-            "cacheRead": 0.028,
-            "cacheWrite": 0
-          },
-          "compat": {
-            "requiresReasoningContentOnAssistantMessages": true,
-            "thinkingFormat": "deepseek",
-            "reasoningEffortMap": {
-              "minimal": "high",
-              "low": "high",
-              "medium": "high",
-              "high": "high",
-              "xhigh": "max"
+        }
+      ],
+      "modelOverrides": {
+        "deepseek-flash": {
+          "inputLimits": {
+            "images": {
+              "resize": {
+                "maxWidth": 1280,
+                "maxHeight": 1280,
+                "maxBytes": 409600,
+                "jpegQuality": 72
+              }
             }
           }
         }
-      ]
+      }
     },
     "local": {
       "baseUrl": "http://127.0.0.1:8080/v1",
