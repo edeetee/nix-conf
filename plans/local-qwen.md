@@ -48,7 +48,7 @@ are things the workload does not need, i.e. bulk unattended iteration.
 | D1 | Quant | `Q4_K_M` · `IQ4_XS` · a router-protecting DWQ/warmed GGUF if one exists | **`Q4_K_M`**, then A/B vs `IQ4_XS` on real tasks (§6). Never bare `Q4_0` — the measured spread between good and careless 4-bit is 0.027 vs 0.074 KLD |
 | D2 | Backend | Vulkan · ROCm (HIP) | **Vulkan to start, ROCm if §5.5 says so.** The two split by phase on this card: ROCm is ~+85 % on prefill at 8 k but ~-23 % on decode, and RDNA2 gets *no* modern Vulkan coopmat/UFM kernels (RDNA4-only), which is where ROCm's prefill edge comes from. The loop is prefill-heavy (≈4 k in, ≈500 out) so ROCm is the likely net winner — but it needs `HSA_OVERRIDE_GFX_VERSION=10.3.0` **plus a source patch for an FA assert** (llama.cpp#26702), i.e. a fork (cf. `flatrick/llama.cpp-hip-gfx1031`) re-tested on every bump. Caveat: with `--n-cpu-moe` much of prefill is CPU-bound, so the GPU-side advantage shrinks |
 | D3 | Server | bare `llama-server` unit · `llama-swap` · ollama | **bare unit.** One model, one port, no proxy layer. `llama-swap` only if a second (smaller/coder) model is later wanted on the same card |
-| D4 | Residency | always resident · on demand | **always resident, VRAM-capped**, with the conflict gate in §3.3. Nothing worse than a 60 s model load before every task |
+| D4 | Residency | always resident · on demand | **on demand, socket-activated** (§3.6). Was "always resident, VRAM-capped" until the 0.57 GiB a *sleeping* server still holds was measured — the owner asked for that back |
 | D5 | Loop driver | `pi -p` per task · a purpose-written loop | **`pi -p` per task** — reuses the harness, tools and skills we already trust |
 | D6 | RAM upgrade | 2×32 GB DDR4-2666 (~€90) | defer. It buys 6-bit/MXFP4-class quants, 32–64 k context and a real KTransformers option; do it if the loop proves useful first |
 
@@ -107,15 +107,64 @@ frame budget while someone was playing". One `ExecStartPre` check, and a manual
 pause flag:
 
 ```sh
-# /run/qwen-pause exists  → stay down
-[ -e /run/qwen-pause ] && exit 1
-# active Steam session or an AirPlay mirror → stay down
-systemctl is-active --quiet steam-on-demand && exit 1
+# /var/lib/llama/paused exists  → stay down
+[ -e /var/lib/llama/paused ] && exit 1
+# gaming mode is on, or a Steam session is active → stay down
+systemctl is-active --quiet gaming-mode.target && exit 1
+systemctl --machine=edeetee@.host --user is-active --quiet steam-on-demand && exit 1
 ```
 
-`qwen-pause` / `qwen-resume` become two tiny shell aliases in `packages.nix`, next
-to `nixup`/`nixrs`. This is cheaper and more honest than trying to make the model
-yield mid-run: the GPU has no preemption worth relying on.
+**The `--machine=edeetee@.host --user` on the second line is load-bearing.**
+`steam-on-demand` is a *user* unit (`modules/nixos/steam.nix`), so the
+unqualified query this gate shipped with asked the *system* manager, found no
+such unit and answered "inactive" every time — the check could never fire.
+
+Stopping a loaded server is a separate mechanism: `gaming on` starts
+`gaming-mode.target`, whose victims declare `Conflicts=` on it
+(`modules/nixos/gaming-mode.nix`). The conflict is symmetric, so it also blocks a
+mis-timed start. `qwen-pause` / `qwen-resume` remain the blunt "keep it down
+until I say otherwise" flag. All of this is cheaper and more honest than trying
+to make the model yield mid-run: the GPU has no preemption worth relying on.
+
+Kodi and the AirPlay stack are deliberately **not** victims: they are visible
+and owner-driven, and stopping them would answer a question nobody asked.
+
+### 3.6 Residency: on demand, socket-activated
+
+`--sleep-idle-seconds` already made the endpoint *feel* demand-loaded: it
+unloads the weights and drops to **0.57 GiB** of VRAM. That is not zero, and the
+process, its port and its allocations all stay. Since the GPU belongs to the TV,
+the target is now full on-demand:
+
+```
+client :8080 ─► localLlm.socket (systemd owns it, always listening)
+                 └─ starts localLlm-proxy.service
+                      ├─ localLlm.service  (127.0.0.1:18080)
+                      └─ systemd-socket-proxyd --exit-idle-time=60
+```
+
+When the last connection has been gone for 60 s the proxy exits, and
+`StopWhenUnneeded=yes` takes the server with it: **every byte of VRAM back**, not
+0.57 GiB. Two facts forced this shape:
+
+- **`llama-server` cannot inherit a socket.** No `LISTEN_FDS` in the binary
+  (`llama-cpp-8983`), so systemd cannot hand it the listening fd directly, hence
+  the proxy. The server therefore binds a **private** `backendPort` (18080) —
+  systemd holds the public 8080 for the whole uptime, so a backend binding it
+  too would die with `EADDRINUSE`.
+- **`Type=simple` says nothing about readiness.** `Requires=` + `After=` only
+  means the unit was exec'd, so the proxy waits for the backend port to accept
+  before proxyd starts — otherwise it connects too early and resets the client.
+
+The client-visible behaviour is the point: **connect succeeds immediately, first
+token is slow.** A cold start is a ~40-120 s load (NVMe), never a connection
+refused. The cost is that the load peaks at **13.2 GiB RSS** — so an accidental
+start while a game holds RAM is still the dangerous case, which is what the gate
+in §3.3 and `gaming-mode.target` are for.
+
+`--sleep-idle-seconds` stays as the second stage: a client that holds an idle
+keep-alive connection keeps the *process* alive, and after 5 idle minutes the
+server at least gives back the 9.8 GiB.
 
 ### 3.4 Client side: use it from the Mac
 

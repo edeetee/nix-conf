@@ -27,6 +27,9 @@
     ../../modules/nixos/amd-gpu.nix
     ../../modules/nixos/airplay.nix
     ../../modules/nixos/llama-cpp.nix
+    # gaming-mode.nix is parked until its target/conflict/expiry logic is
+    # settled; the file is kept in the tree, the import is not.
+    # ../../modules/nixos/gaming-mode.nix
     ../../modules/nixos/check-mounts.nix
     ../../modules/nixos/sops.nix
     ../../modules/nixos/pi.nix

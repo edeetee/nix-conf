@@ -46,9 +46,11 @@ in
     # Roughly a third of the routed experts in RAM. Tune with llama-bench:
     # raise on a VRAM OOM, lower when prefill is too slow.
     cpuMoeLayers = lib.mkDefault 30;
-    # Available on demand rather than resident: 5 minutes after the last token
-    # the server sleeps, so the GPU goes back to the TV. The first prompt after
-    # that pays a reload (~1-3 min from the HDD for 16.5 GiB).
+    # Not resident at all: `localLlm.socket` starts the server when a client
+    # connects and stops it (releasing every byte of VRAM, not the ~0.57 GiB a
+    # sleeping server keeps) 60 s after the last connection goes away. The 5 min
+    # sleep is kept as a second stage, because a client that holds an idle HTTP
+    # connection keeps the process alive.
     sleepIdleSeconds = lib.mkDefault 300;
     # ubatch 512 needs an ~858 MiB compute buffer, which is what tipped the card
     # over (cudaMalloc failed during sched_reserve). 256 halves it for a few
@@ -82,10 +84,10 @@ in
   systemd.services.qwenLoop = lib.mkIf loopEnabled {
     description = "Local-model task queue worker (qwen-loop)";
     wantedBy = [ "multi-user.target" ];
-    # Best-effort: if the endpoint is down the task fails its verify and the
-    # worker keeps going, which is worse to debug than a plain dependency.
-    after = [ "localLlm.service" ];
-    wants = [ "localLlm.service" ];
+    # Deliberately no `wants = [ "localLlm.service" ]`: the endpoint is
+    # socket-activated now, and wanting the service would keep it "needed"
+    # forever and defeat StopWhenUnneeded. The first request starts it.
+    after = [ "localLlm.socket" ];
     serviceConfig = {
       Type = "simple";
       User = "edeetee";

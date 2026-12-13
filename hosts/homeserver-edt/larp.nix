@@ -13,6 +13,16 @@
 # What this module owns is what has to survive a wiped home directory or a
 # rebuild: the launch environment, and a desktop entry so KDE shows it.
 #
+# The AppImage is *extracted* and run inside steam-run, not executed directly.
+# Its bundled umu-run (1.4.4) drives steamrt4's pressure-vessel, which resolves
+# /usr/bin inside the sandbox; NixOS's /usr/bin holds only `env`, so a direct
+# launch dies with `bwrap: execvp true: No such file or directory` (verified
+# 2026-12-13, both with the bundled umu and via the host's umu-launcher 1.4.0
+# wrapper). steam-run supplies a real /usr and fixes it. The AppImage cannot be
+# FUSE-mounted *inside* that env, so the tree is extracted once per AppImage
+# hash under ~/.local/share/larp/appimage/<sha256> and AppRun is run from there;
+# a fork update naturally lands in a new directory.
+#
 # The launcher reads its settings from ~/.config/larp/linux.env. That file is
 # seeded on first run and then left alone, so hand edits win over what is below.
 #
@@ -89,6 +99,20 @@ let
       exit 1
     fi
 
+    # Extract once per AppImage build; see the header for why this is required.
+    tree_root="''${LARP_APPIMAGE_TREE_ROOT:-$HOME/.local/share/larp/appimage}"
+    sha="$(${pkgs.coreutils}/bin/sha256sum "$app" | ${pkgs.coreutils}/bin/cut -d' ' -f1)"
+    tree="$tree_root/$sha"
+    if [ ! -x "$tree/AppRun" ]; then
+      echo "larp-xmem: extracting $(basename "$app") ($sha)..." >&2
+      mkdir -p "$tree_root"
+      tmp="$(mktemp -d "$tree_root/.extract.XXXXXX")"
+      ( cd "$tmp" && "$app" --appimage-extract >/dev/null )
+      rm -rf "$tree"
+      mv "$tmp/squashfs-root" "$tree"
+      rmdir "$tmp"
+    fi
+
     # Seed the launcher's config once; afterwards the file is the user's.
     if [ ! -f "$cfg" ]; then
       mkdir -p "$(dirname "$cfg")"
@@ -106,7 +130,15 @@ LARPENV
 ${envLines}
 LARPENV
 
-    exec "$app" "$@"
+    # Gaming mode is parked (2026-12-13): modules/nixos/gaming-mode.nix is
+    # committed but not imported, because its target/conflict/expiry logic has
+    # not been reasoned through yet. So the launch does no mode switching at
+    # all, and the local model is not stopped here either: stop `localLlm` by
+    # hand before playing (it is `enabled`, so a reboot brings it back). On this
+    # 15.9 GiB box the model is the difference between a game and an OOM kill,
+    # and it holds VRAM the game wants; Kodi and AirPlay are owner-driven and
+    # untouched either way.
+    exec ${pkgs.steam-run}/bin/steam-run "$tree/AppRun" "$@"
   '';
 
   desktopItem = pkgs.makeDesktopItem {

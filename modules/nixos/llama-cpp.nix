@@ -48,6 +48,12 @@ let
     }
     .${cfg.backend};
 
+  # With socket activation the server moves to a private loopback port: systemd
+  # keeps the public socket bound, so anything else binding the same address
+  # would fail with EADDRINUSE. The proxy is what the LAN talks to.
+  effectiveHost = if cfg.socketActivation then "127.0.0.1" else cfg.host;
+  effectivePort = if cfg.socketActivation then cfg.backendPort else cfg.port;
+
   # `--fit` (llama.cpp's automatic layer/tensor/context fitting) is ON by
   # default in this version, so it is deliberately not passed here: the
   # remaining knobs below are the ones worth pinning.
@@ -55,9 +61,9 @@ let
     "--model"
     cfg.model
     "--host"
-    cfg.host
+    effectiveHost
     "--port"
-    (toString cfg.port)
+    (toString effectivePort)
     "--ctx-size"
     (toString cfg.contextSize)
     "--parallel"
@@ -109,7 +115,20 @@ let
       exit 1
     fi
     ${lib.optionalString cfg.guardAgainstSteam ''
-      if ${config.systemd.package}/bin/systemctl is-active --quiet steam-on-demand; then
+      # `gaming-mode.target` (modules/nixos/gaming-mode.nix) is a system unit, so
+      # a plain query is the right one here: it is what makes a manual
+      # `systemctl start localLlm` refuse to steal the card back mid-game.
+      if ${config.systemd.package}/bin/systemctl is-active --quiet gaming-mode.target; then
+        echo "localLlm: gaming mode is active, not taking the GPU"
+        exit 1
+      fi
+      # Ask edeetee's *user* manager for Steam: `steam-on-demand` is a user unit
+      # (modules/nixos/steam.nix), so the unqualified query this used to do ran
+      # against the system manager, found no such unit and always answered
+      # "inactive" — the gate never fired. Verified: the unit exists only in the
+      # user manager.
+      if ${config.systemd.package}/bin/systemctl \
+           --machine=edeetee@.host --user is-active --quiet steam-on-demand.service; then
         echo "localLlm: a Steam session is active, not taking the GPU"
         exit 1
       fi
@@ -175,7 +194,55 @@ in
     host = lib.mkOption {
       type = lib.types.str;
       default = "0.0.0.0";
-      description = "Bind address. The default is what makes this a LAN endpoint.";
+      description = ''
+        Bind address. The default is what makes this a LAN endpoint. Ignored
+        when `socketActivation` is on: the server is then loopback-only behind
+        the proxy, which is what the LAN connects to.
+      '';
+    };
+
+    socketActivation = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Run the server only while somebody is talking to it: `localLlm.socket`
+        listens on `port`, `localLlm-proxy.service` starts the server on the
+        first connection and exits after `idleExitSeconds` without one, and the
+        server (`StopWhenUnneeded`) then exits too, returning **all** of its
+        VRAM to the TV.
+
+        The measured case for it: `--sleep-idle-seconds` already gives an
+        apparently-on-demand endpoint, but a sleeping server still holds
+        ~0.57 GiB of VRAM for its context, plus a process and a port. Only a
+        process that has exited holds nothing.
+
+        It needs the proxy because `llama-server` has no systemd socket
+        support (no `LISTEN_FDS` in the binary, verified on llama-cpp-8983), so
+        it binds a private `backendPort` while systemd keeps the public socket.
+
+        Turn this off to go back to an always-resident server that sleeps.
+      '';
+    };
+
+    backendPort = lib.mkOption {
+      type = lib.types.port;
+      default = 18080;
+      description = ''
+        Loopback port the server binds when `socketActivation` is on. Must
+        differ from `port` and from anything else on the box (8081 is Kodi's
+        JSON-RPC, 8080 is the public one).
+      '';
+    };
+
+    idleExitSeconds = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 60;
+      description = ''
+        How long the proxy waits without a connection before it exits and takes
+        the server with it. Only applies when `socketActivation` is on. Raise it
+        if a client opens a connection per request and would otherwise pay the
+        model load every time.
+      '';
     };
 
     sleepIdleSeconds = lib.mkOption {
@@ -270,6 +337,10 @@ in
         assertion = !(lib.hasPrefix "/nix/store" cfg.model);
         message = "localLlm.model must not live in the Nix store (a 20 GiB GGUF would be re-fetched on every GC).";
       }
+      {
+        assertion = !cfg.socketActivation || cfg.backendPort != cfg.port;
+        message = "localLlm.backendPort must differ from localLlm.port: with socketActivation on, systemd holds `port` for the whole uptime and the backend would fail with EADDRINUSE.";
+      }
     ];
 
     users.users.${cfg.user} = {
@@ -297,12 +368,20 @@ in
 
     systemd.services.localLlm = {
       description = "Local LLM endpoint (llama.cpp server, ${cfg.backend})";
-      wantedBy = [ "multi-user.target" ];
+      # Not started at boot when it is socket-activated: the listener is, and it
+      # pulls the server up on the first connection.
+      wantedBy = lib.mkIf (!cfg.socketActivation) [ "multi-user.target" ];
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
       # /mnt/hdd is a `nofail` mount: without this the started unit would read a
       # model path on the root filesystem that does not exist.
       unitConfig.RequiresMountsFor = [ (dirOf cfg.model) ];
+      # The proxy is the only thing that wants this unit, so when it exits the
+      # server — and every byte of its VRAM — goes with it. NOTE: any future
+      # `wants = [ "localLlm.service" ]` elsewhere (qwenLoop had one) would keep
+      # it "needed" forever and defeat this; point such units at the socket
+      # instead.
+      unitConfig.StopWhenUnneeded = cfg.socketActivation;
 
       environment = {
         HOME = cfg.stateDir;
@@ -334,6 +413,57 @@ in
         PrivateTmp = true;
         NoNewPrivileges = true;
         ReadWritePaths = [ cfg.stateDir ];
+      };
+    };
+
+    # ── On-demand front door ────────────────────────────────────────────────
+    # llama-server cannot inherit a socket from systemd (no LISTEN_FDS), so the
+    # standard arrangement is used instead: systemd owns the public socket,
+    # `systemd-socket-proxyd` receives the connection already queued, starts the
+    # backend, waits for it to accept, then relays.
+    #
+    # Why a proxy at all, rather than just binding 8080: systemd keeps the
+    # listening socket bound for the whole life of the box, so a backend that
+    # also tried to bind 8080 would die with EADDRINUSE. Hence backendPort.
+    #
+    # The client sees what it wants: connect succeeds immediately, first byte is
+    # slow. It never sees "connection refused" on a cold start, which is what a
+    # plain `systemctl stop` would produce.
+    systemd.sockets.localLlm = lib.mkIf cfg.socketActivation {
+      description = "Local LLM endpoint socket (activates the server on demand)";
+      wantedBy = [ "sockets.target" ];
+      listenStreams = [ "${cfg.host}:${toString cfg.port}" ];
+      socketConfig = {
+        # Default would be localLlm.service, i.e. the backend itself, which
+        # cannot take the fd.
+        Service = "localLlm-proxy.service";
+      };
+    };
+
+    systemd.services.localLlmProxy = lib.mkIf cfg.socketActivation {
+      description = "Start the local LLM on the first connection and stop it on the last";
+      requires = [ "localLlm.service" ];
+      after = [ "localLlm.service" ];
+      serviceConfig = {
+        Type = "simple";
+        # `Requires=` + `After=` only means the unit was *exec'd*, and Type=simple
+        # says nothing about readiness — proxyd would connect too early and reset
+        # the client. So wait for the port to accept. 600 s matches
+        # TimeoutStartSec above: a cold load of 16.5 GiB is minutes, not seconds.
+        ExecStartPre = pkgs.writeShellScript "localLlm-wait-ready" ''
+          for _ in $(seq 1 300); do
+            if exec 3<>/dev/tcp/${effectiveHost}/${toString effectivePort} 2>/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "localLlm: backend never accepted on ${effectiveHost}:${toString effectivePort}" >&2
+          exit 1
+        '';
+        ExecStart = "${config.systemd.package}/lib/systemd/systemd-socket-proxyd --exit-idle-time=${toString cfg.idleExitSeconds} ${effectiveHost}:${toString effectivePort}";
+        # The socket re-triggers this unit; a restart loop would only re-run a
+        # model load that just failed.
+        Restart = "no";
       };
     };
   };

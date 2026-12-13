@@ -61,6 +61,18 @@ in
   # Make the service wait until the filesystem backing download-dir is mounted.
   systemd.services.transmission.unitConfig.RequiresMountsFor = "/mnt/hdd/downloads";
 
+  # A game streams its .rpf set off the same spinning disk this daemon writes to
+  # (GTA VI alone is 208 GB of reads), and that shows up as in-game stutter with
+  # no visible cause. Downloads and seeding are wanted, so this yields rather
+  # than stops: idle IO scheduling costs nothing to leave on permanently, unlike
+  # a mode toggle. CPUWeight halves its share of the CPU on the same principle
+  # (hashing, not blocking).
+  systemd.services.transmission.serviceConfig = {
+    IOSchedulingClass = "idle";
+    IOSchedulingPriority = 7;
+    CPUWeight = 50;
+  };
+
 
   systemd.tmpfiles.rules = [
     "d /mnt/hdd/downloads 0777 edeetee users -"
