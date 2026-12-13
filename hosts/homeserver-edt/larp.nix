@@ -28,19 +28,23 @@
 #
 # Follow-ups, measured rather than assumed, deliberately not done yet:
 #
-#  * Resizable BAR is OFF. The card advertises up to 16 GB
-#    (/sys/bus/pci/devices/0000:03:00.0/resource0_resize = 0x7f00) but the live
-#    BAR is 256 MB, so this fork's default-on LARP_REBAR_TAKEN and
-#    LARP_REBAR_BUFOBJ paths write into staging copies instead of directly into
-#    D3D12_HEAP_TYPE_GPU_UPLOAD. Enabling it is a BIOS change on the ASRock
-#    B460M-ITX/ac (BIOS P1.60): Advanced -> PCI Subsystem Settings -> Above 4G
-#    Decoding = Enabled, Re-Size BAR Support (ASRock calls it C.A.M.) = Auto,
-#    with Boot -> CSM = Disabled. It needs a reboot, so never do it while a
-#    download is mid-flight, and have a clear-CMOS plan in case the board stops
-#    POSTing. Verify afterwards with:
-#      lspci -vv | grep -i "prefetchable.*size="   # 8G/12G/16G, not 256M
-#    Expect one slow first launch after the change: the vkd3d/pipeline caches
-#    are scoped by adapter and driver identity.
+#  * Resizable BAR: DONE 2026-12-13 (BIOS, ASRock B460M-ITX/ac P1.60: Above 4G
+#    Decoding = Enabled, Re-Size BAR Support / C.A.M. = Auto, CSM = Disabled,
+#    then a reboot). Verified: `lspci -v -s 03:00.0` reports the prefetchable
+#    region as 16G where it used to be 256M, and the kernel log gained no new
+#    warnings, so the fork's default-on LARP_REBAR_TAKEN / LARP_REBAR_BUFOBJ
+#    paths no longer stage copies into D3D12_HEAP_TYPE_GPU_UPLOAD.
+#
+#    Size the win from the layer's own breakdown rather than from hope. The
+#    pre-ReBAR in-world run measured `preparing` at 1.1-4.6 ms of 35-56 ms
+#    frames, `small_send` 0.50-3.36 ms of that: a ceiling of ~3-9%, typical
+#    ~3-4%, plus fewer upload hitches at streaming boundaries (the 246 ms and
+#    1177 ms stalls landed exactly where big uploads arrive). It does NOT touch
+#    `on the GPU` (9-28 ms) or the title's own waits, which is why 20 fps did
+#    not become 60. Compare the same lines after the change with:
+#      grep -a "preparing breakdown" ~/.local/share/larp/play.log
+#    and remember that the first launch after the change re-warms the pipeline
+#    caches, which are scoped by adapter and driver identity.
 #
 #  * Button prompts: not switchable, see the note where the (removed)
 #    LARP_PROMPTS line used to be. Do not re-add it; the setting did nothing and

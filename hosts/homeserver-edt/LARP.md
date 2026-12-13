@@ -56,8 +56,11 @@ stable. The runtime needs no extra system libraries on NixOS: it bundles its own
   `larp.nix` on 2026-12-13; it had been exported into the launch env and ignored.
   PS4-style icons would mean replacing UI textures in the title, which the layer
   does not support (its only asset hook is `LARP_SHADER_REPLACE`).
-- **Caches on NVMe, game on HDD**: 208 GB cannot fit the 59 GB NVMe, and the
-  pipeline cache is random reads that a spinning disk does badly.
+- **Caches on NVMe, game on HDD**: the game is 213 GB and the NVMe root is
+  190 GB total / ~45 GiB free (an earlier note here claimed a 59 GB NVMe — that
+  was wrong), so the pipeline cache (~5.4 GB in `~/.local/share/larp/cache`) is
+  the part that belongs on flash. The pipeline cache is random reads that a
+  spinning disk does badly.
 
 ## System facts worth not rediscovering
 
@@ -74,12 +77,16 @@ stable. The runtime needs no extra system libraries on NixOS: it bundles its own
 
 ## Open follow-ups (measured, not guessed)
 
-1. **Resizable BAR is OFF.** The card advertises up to 16 GB but the live BAR is
-   `256M`, so the fork's default-on `LARP_REBAR_TAKEN` / `LARP_REBAR_BUFOBJ`
-   paths fall back to staging copies. BIOS: Above 4G Decoding = Enabled,
-   Re-Size BAR (ASRock: C.A.M.) = Auto, CSM = Disabled. Verify:
-   `lspci -vv | grep -i "prefetchable.*size="`. Needs a reboot, so never
-   mid-download; have a clear-CMOS plan.
+1. **Resizable BAR — DONE 2026-12-13, verified the same evening.** Above 4G
+   Decoding = Enabled, Re-Size BAR / C.A.M. = Auto, CSM = Disabled; `lspci -v -s
+   03:00.0` now shows the prefetchable region at **16G** (it was `256M`), and the
+   kernel log gained no new warnings. Expected win, measured before the change
+   from the layer's own breakdown: `preparing` 1.1–4.6 ms of 35–56 ms frames
+   (`small_send` 0.50–3.36 ms of that) — ceiling ~3–9%, typical ~3–4%, plus
+   fewer upload hitches, and no effect on `on the GPU` (9–28 ms) which is what
+   actually holds the frame rate down. Compare after with
+   `grep -a "preparing breakdown" ~/.local/share/larp/play.log`; the first launch
+   after the change re-warms the pipeline caches (scoped by adapter identity).
 2. **`scx_lavd` parked.** GPU runs at 95–99% utilisation, so the CPU is not the
    bottleneck and the gain would be frame-time consistency, not frame rate.
 3. **Transmission RPC is wide open**: no auth, `rpc-whitelist-enabled = false`,
