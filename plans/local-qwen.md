@@ -129,38 +129,48 @@ to make the model yield mid-run: the GPU has no preemption worth relying on.
 Kodi and the AirPlay stack are deliberately **not** victims: they are visible
 and owner-driven, and stopping them would answer a question nobody asked.
 
-### 3.6 Residency: on demand, socket-activated
+### 3.6 Residency: on demand, gated on a real request
 
 `--sleep-idle-seconds` already made the endpoint *feel* demand-loaded: it
 unloads the weights and drops to **0.57 GiB** of VRAM. That is not zero, and the
 process, its port and its allocations all stay. Since the GPU belongs to the TV,
-the target is now full on-demand:
+the target is now full on-demand — but demand has to mean *a model request*, not
+a connection:
 
 ```
-client :8080 ─► localLlm.socket (systemd owns it, always listening)
-                 └─ starts localLlm-proxy.service
-                      ├─ localLlm.service  (127.0.0.1:18080)
-                      └─ systemd-socket-proxyd --exit-idle-time=60
+client :8080 ─► localLlm-gate.service      (few MB RSS, no VRAM)
+                 │  reads the request line, decides
+                 ├─ not a model path ─► 404, model never touched
+                 └─ POST /v1/chat/completions ─► systemctl start localLlm.service
+                                                  │ (127.0.0.1:18080, cold load)
+                                                  └─ bytes spliced verbatim
 ```
 
-When the last connection has been gone for 60 s the proxy exits, and
-`StopWhenUnneeded=yes` takes the server with it: **every byte of VRAM back**, not
-0.57 GiB. Two facts forced this shape:
+60 s after the last connection closes the gate stops the server: **every byte of
+VRAM back**, not 0.57 GiB. Three facts forced this shape:
 
+- **A systemd socket cannot tell a scan from a request.** `localLlm.socket` +
+  `systemd-socket-proxyd` was the first design and it starts the model on *any*
+  TCP connection — a port scan, a health probe, a dashboard refresh — each one a
+  16.5 GiB load that takes the card away from the TV. So the decision moved to a
+  user-space process that reads the request line before doing anything. Only the
+  *start* is gated: once the model is up every path passes through, so
+  `/v1/models` and `/health` behave normally.
 - **`llama-server` cannot inherit a socket.** No `LISTEN_FDS` in the binary
-  (`llama-cpp-8983`), so systemd cannot hand it the listening fd directly, hence
-  the proxy. The server therefore binds a **private** `backendPort` (18080) —
-  systemd holds the public 8080 for the whole uptime, so a backend binding it
-  too would die with `EADDRINUSE`.
-- **`Type=simple` says nothing about readiness.** `Requires=` + `After=` only
-  means the unit was exec'd, so the proxy waits for the backend port to accept
-  before proxyd starts — otherwise it connects too early and resets the client.
+  (`llama-cpp-8983`), so something else must own the listening socket. That is no
+  longer a problem: the gate owns it, and the server binds a **private**
+  `backendPort` (18080) — the gate holds the public 8080 for the whole uptime, so
+  a backend binding it too would die with `EADDRINUSE`.
+- **`Type=simple` says nothing about readiness.** A cold load is minutes, so the
+  gate waits for the backend port to accept (`readyTimeout`, 900 s) before
+  splicing; a client that gives up sooner hits its own timeout, not a dead
+  socket. The client still sees *connect immediately, first token slow*.
 
-The client-visible behaviour is the point: **connect succeeds immediately, first
-token is slow.** A cold start is a ~40-120 s load (NVMe), never a connection
-refused. The cost is that the load peaks at **13.2 GiB RSS** — so an accidental
-start while a game holds RAM is still the dangerous case, which is what the gate
-in §3.3 and `gaming-mode.target` are for.
+The cost is that the load peaks at **13.2 GiB RSS** — so an accidental start
+while a game holds RAM is still the dangerous case, which is what §3.3 and
+`gaming-mode.target` (parked) are for. The gate makes the accident much less
+likely, not impossible: anything that POSTs a completion path is, by
+definition, asking for the model.
 
 `--sleep-idle-seconds` stays as the second stage: a client that holds an idle
 keep-alive connection keeps the *process* alive, and after 5 idle minutes the

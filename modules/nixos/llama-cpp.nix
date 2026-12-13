@@ -48,11 +48,14 @@ let
     }
     .${cfg.backend};
 
-  # With socket activation the server moves to a private loopback port: systemd
-  # keeps the public socket bound, so anything else binding the same address
-  # would fail with EADDRINUSE. The proxy is what the LAN talks to.
-  effectiveHost = if cfg.socketActivation then "127.0.0.1" else cfg.host;
-  effectivePort = if cfg.socketActivation then cfg.backendPort else cfg.port;
+  # With the gate the server moves to a private loopback port: the gate owns the
+  # public address, so anything else binding it would fail with EADDRINUSE.
+  effectiveHost = if cfg.gate then "127.0.0.1" else cfg.host;
+  effectivePort = if cfg.gate then cfg.backendPort else cfg.port;
+
+  gatePackage = pkgs.writers.writePython3Bin "localLlm-gate" {
+    flakeIgnore = [ "E501" ]; # house style allows long lines
+  } (builtins.readFile ./localLlm-gate.py);
 
   # `--fit` (llama.cpp's automatic layer/tensor/context fitting) is ON by
   # default in this version, so it is deliberately not passed here: the
@@ -196,31 +199,48 @@ in
       default = "0.0.0.0";
       description = ''
         Bind address. The default is what makes this a LAN endpoint. Ignored
-        when `socketActivation` is on: the server is then loopback-only behind
-        the proxy, which is what the LAN connects to.
+        when `gate` is on: the server is then loopback-only behind the gate,
+        which is what the LAN connects to.
       '';
     };
 
-    socketActivation = lib.mkOption {
+    gate = lib.mkOption {
       type = lib.types.bool;
       default = true;
       description = ''
-        Run the server only while somebody is talking to it: `localLlm.socket`
-        listens on `port`, `localLlm-proxy.service` starts the server on the
-        first connection and exits after `idleExitSeconds` without one, and the
-        server (`StopWhenUnneeded`) then exits too, returning **all** of its
-        VRAM to the TV.
+        Run the server only while somebody is *using* it: `localLlm-gate.service`
+        listens on `port`, and only a request matching `gatePaths` starts the
+        server and holds it. `idleExitSeconds` after the last connection closes,
+        the gate stops the server, returning **all** of its VRAM.
 
-        The measured case for it: `--sleep-idle-seconds` already gives an
-        apparently-on-demand endpoint, but a sleeping server still holds
-        ~0.57 GiB of VRAM for its context, plus a process and a port. Only a
-        process that has exited holds nothing.
+        The measured case: `--sleep-idle-seconds` already makes the endpoint look
+        on-demand, but a sleeping server still holds ~0.57 GiB of VRAM plus a
+        process and a port. Only an exited process holds nothing.
 
-        It needs the proxy because `llama-server` has no systemd socket
-        support (no `LISTEN_FDS` in the binary, verified on llama-cpp-8983), so
-        it binds a private `backendPort` while systemd keeps the public socket.
+        Why not a systemd socket: `localLlm.socket` + `systemd-socket-proxyd`
+        starts the model for *any* TCP connection, so a port scan, a health probe
+        or a dashboard refresh loads 16.5 GiB and takes the GPU. The gate reads
+        the request line before deciding, and answers everything else with a
+        small 404. It is also why `llama-server`'s missing LISTEN_FDS support
+        does not matter here — a user-space process owns the listening socket.
 
-        Turn this off to go back to an always-resident server that sleeps.
+        Once the model is up, every path is passed through, so `/v1/models`,
+        `/health` and friends behave normally.
+      '';
+    };
+
+    gatePaths = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [
+        "/v1/chat/completions"
+        "/v1/completions"
+        "/v1/embeddings"
+        "/completion"
+      ];
+      description = ''
+        POST paths that count as a genuine model request, i.e. the ones allowed
+        to start a 16.5 GiB load. Prefix match, so `/v1/chat/completions` covers
+        nothing else but `/completion` also covers `/completion/…`.
       '';
     };
 
@@ -228,9 +248,9 @@ in
       type = lib.types.port;
       default = 18080;
       description = ''
-        Loopback port the server binds when `socketActivation` is on. Must
-        differ from `port` and from anything else on the box (8081 is Kodi's
-        JSON-RPC, 8080 is the public one).
+        Loopback port the server binds when `gate` is on. Must differ from `port`
+        and from anything else on the box (8081 is Kodi's JSON-RPC, 8080 is the
+        public one).
       '';
     };
 
@@ -238,10 +258,19 @@ in
       type = lib.types.ints.positive;
       default = 60;
       description = ''
-        How long the proxy waits without a connection before it exits and takes
-        the server with it. Only applies when `socketActivation` is on. Raise it
-        if a client opens a connection per request and would otherwise pay the
-        model load every time.
+        How long the gate waits with no connection before it stops the server.
+        Only applies when `gate` is on. Raise it if a client opens a connection
+        per request and would otherwise pay the model load every time.
+      '';
+    };
+
+    readyTimeout = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 900;
+      description = ''
+        How long the gate waits for the backend port to accept on a cold start.
+        A 16.5 GiB load off the HDD is minutes, so this is generous on purpose;
+        a client that gives up sooner gets its own timeout, not a dead socket.
       '';
     };
 
@@ -338,8 +367,8 @@ in
         message = "localLlm.model must not live in the Nix store (a 20 GiB GGUF would be re-fetched on every GC).";
       }
       {
-        assertion = !cfg.socketActivation || cfg.backendPort != cfg.port;
-        message = "localLlm.backendPort must differ from localLlm.port: with socketActivation on, systemd holds `port` for the whole uptime and the backend would fail with EADDRINUSE.";
+        assertion = !cfg.gate || cfg.backendPort != cfg.port;
+        message = "localLlm.backendPort must differ from localLlm.port: with the gate on, the gate holds `port` for the whole uptime and the backend would fail with EADDRINUSE.";
       }
     ];
 
@@ -368,20 +397,18 @@ in
 
     systemd.services.localLlm = {
       description = "Local LLM endpoint (llama.cpp server, ${cfg.backend})";
-      # Not started at boot when it is socket-activated: the listener is, and it
-      # pulls the server up on the first connection.
-      wantedBy = lib.mkIf (!cfg.socketActivation) [ "multi-user.target" ];
+      # Not started at boot when the gate is on: the gate is, and it pulls the
+      # server up on the first genuine request.
+      wantedBy = lib.mkIf (!cfg.gate) [ "multi-user.target" ];
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
       # /mnt/hdd is a `nofail` mount: without this the started unit would read a
       # model path on the root filesystem that does not exist.
       unitConfig.RequiresMountsFor = [ (dirOf cfg.model) ];
-      # The proxy is the only thing that wants this unit, so when it exits the
-      # server — and every byte of its VRAM — goes with it. NOTE: any future
-      # `wants = [ "localLlm.service" ]` elsewhere (qwenLoop had one) would keep
-      # it "needed" forever and defeat this; point such units at the socket
-      # instead.
-      unitConfig.StopWhenUnneeded = cfg.socketActivation;
+      # Deliberately NOT StopWhenUnneeded: the gate starts this unit without a
+      # Requires=/Wants= edge (it cannot, or the model would load before any
+      # request was read), and StopWhenUnneeded would then stop it immediately.
+      # The gate stops it after `idleExitSeconds` instead.
 
       environment = {
         HOME = cfg.stateDir;
@@ -416,54 +443,43 @@ in
       };
     };
 
-    # ── On-demand front door ────────────────────────────────────────────────
-    # llama-server cannot inherit a socket from systemd (no LISTEN_FDS), so the
-    # standard arrangement is used instead: systemd owns the public socket,
-    # `systemd-socket-proxyd` receives the connection already queued, starts the
-    # backend, waits for it to accept, then relays.
-    #
-    # Why a proxy at all, rather than just binding 8080: systemd keeps the
-    # listening socket bound for the whole life of the box, so a backend that
-    # also tried to bind 8080 would die with EADDRINUSE. Hence backendPort.
-    #
-    # The client sees what it wants: connect succeeds immediately, first byte is
-    # slow. It never sees "connection refused" on a cold start, which is what a
-    # plain `systemctl stop` would produce.
-    systemd.sockets.localLlm = lib.mkIf cfg.socketActivation {
-      description = "Local LLM endpoint socket (activates the server on demand)";
-      wantedBy = [ "sockets.target" ];
-      listenStreams = [ "${cfg.host}:${toString cfg.port}" ];
-      socketConfig = {
-        # Default would be localLlm.service, i.e. the backend itself, which
-        # cannot take the fd.
-        Service = "localLlm-proxy.service";
-      };
-    };
-
-    systemd.services.localLlmProxy = lib.mkIf cfg.socketActivation {
-      description = "Start the local LLM on the first connection and stop it on the last";
-      requires = [ "localLlm.service" ];
-      after = [ "localLlm.service" ];
+    # ── The gate ────────────────────────────────────────────────────────────
+    # Replaces systemd socket activation because a socket cannot tell a port scan
+    # from a completion request: it starts the model for either. This process
+    # reads the request line first (modules/nixos/localLlm-gate.py says how), and
+    # costs a few MB of RSS and no VRAM while idle.
+    systemd.services.localLlmGate = lib.mkIf cfg.gate {
+      description = "Local LLM on-demand gate (a model request starts the server)";
+      wantedBy = [ "multi-user.target" ];
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
+      path = [ config.systemd.package ];
       serviceConfig = {
         Type = "simple";
-        # `Requires=` + `After=` only means the unit was *exec'd*, and Type=simple
-        # says nothing about readiness — proxyd would connect too early and reset
-        # the client. So wait for the port to accept. 600 s matches
-        # TimeoutStartSec above: a cold load of 16.5 GiB is minutes, not seconds.
-        ExecStartPre = pkgs.writeShellScript "localLlm-wait-ready" ''
-          for _ in $(seq 1 300); do
-            if exec 3<>/dev/tcp/${effectiveHost}/${toString effectivePort} 2>/dev/null; then
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "localLlm: backend never accepted on ${effectiveHost}:${toString effectivePort}" >&2
-          exit 1
-        '';
-        ExecStart = "${config.systemd.package}/lib/systemd/systemd-socket-proxyd --exit-idle-time=${toString cfg.idleExitSeconds} ${effectiveHost}:${toString effectivePort}";
-        # The socket re-triggers this unit; a restart loop would only re-run a
-        # model load that just failed.
-        Restart = "no";
+        ExecStart = lib.escapeShellArgs (
+          [
+            "${gatePackage}/bin/localLlm-gate"
+            "--listen-host"
+            cfg.host
+            "--listen-port"
+            (toString cfg.port)
+            "--backend-host"
+            effectiveHost
+            "--backend-port"
+            (toString cfg.backendPort)
+            "--idle-exit"
+            (toString cfg.idleExitSeconds)
+            "--ready-timeout"
+            (toString cfg.readyTimeout)
+            "--systemctl"
+            "${config.systemd.package}/bin/systemctl"
+          ]
+          ++ lib.concatMap (path: [ "--allow" path ]) cfg.gatePaths
+        );
+        # A gate that dies takes the endpoint with it, and its whole job is being
+        # there when a client connects.
+        Restart = "always";
+        RestartSec = 2;
       };
     };
   };

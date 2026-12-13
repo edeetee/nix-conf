@@ -46,11 +46,12 @@ in
     # Roughly a third of the routed experts in RAM. Tune with llama-bench:
     # raise on a VRAM OOM, lower when prefill is too slow.
     cpuMoeLayers = lib.mkDefault 30;
-    # Not resident at all: `localLlm.socket` starts the server when a client
-    # connects and stops it (releasing every byte of VRAM, not the ~0.57 GiB a
-    # sleeping server keeps) 60 s after the last connection goes away. The 5 min
-    # sleep is kept as a second stage, because a client that holds an idle HTTP
-    # connection keeps the process alive.
+    # Not resident at all: `localLlm-gate.service` listens on 8080 and only a
+    # genuine model request (`gatePaths`, POST) starts the server; 60 s after the
+    # last connection closes it stops it again, releasing every byte of VRAM
+    # rather than the ~0.57 GiB a sleeping server keeps. The 5 min sleep is kept
+    # as a second stage, because a client that holds an idle HTTP connection
+    # keeps the process alive.
     sleepIdleSeconds = lib.mkDefault 300;
     # ubatch 512 needs an ~858 MiB compute buffer, which is what tipped the card
     # over (cudaMalloc failed during sched_reserve). 256 halves it for a few
@@ -84,10 +85,10 @@ in
   systemd.services.qwenLoop = lib.mkIf loopEnabled {
     description = "Local-model task queue worker (qwen-loop)";
     wantedBy = [ "multi-user.target" ];
-    # Deliberately no `wants = [ "localLlm.service" ]`: the endpoint is
-    # socket-activated now, and wanting the service would keep it "needed"
-    # forever and defeat StopWhenUnneeded. The first request starts it.
-    after = [ "localLlm.socket" ];
+    # Deliberately no `wants = [ "localLlm.service" ]`: the model is gated for
+    # on-demand use (modules/nixos/llama-cpp.nix), and wanting it here would load
+    # 16.5 GiB at boot. Ordering after the gate is enough — the gate is always up.
+    after = [ "localLlmGate.service" ];
     serviceConfig = {
       Type = "simple";
       User = "edeetee";
