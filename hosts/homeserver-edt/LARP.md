@@ -23,7 +23,7 @@ fork's AppImage is `LarpXmem-x86_64.AppImage`).
 | --- | --- |
 | AppImage | `/home/edeetee/Apps/LarpXmem-x86_64.AppImage` — 2.1.1, sha256 `f32a938b…802da6f42b` |
 | Launcher | `hosts/homeserver-edt/larp.nix` → `larp-xmem` wrapper + KDE desktop entry |
-| Launcher config | `~/.config/larp/linux.env` — seeded once by the wrapper, then user-owned |
+| Launcher config | `~/.config/larp/linux.env` — seeded once by the wrapper, then rewritten by the launcher itself from its own settings model (F10 menu). Treat it as launcher-owned, not Nix-owned: on 2026-12-13 it held 28 keys the seed never wrote (`LARP_FRAME_GENERATION`, `LARP_SHARPENING`, `PROTONPATH=GE-Proton11-17`, …) |
 | Game | `/mnt/hdd/games/GTAVI` (tmpfiles, `edeetee:users 0775`) |
 | Caches / saves | `~/.cache/larp`, `~/.local/share/larp` — NVMe, deliberately not the HDD |
 | Repack (source) | `/mnt/hdd/downloads/Grand Theft Auto VI [FitGirl XSX Repack]`, 158.3 GB |
@@ -47,6 +47,15 @@ stable. The runtime needs no extra system libraries on NixOS: it bundles its own
   outputs `1920x1080` (only `series-x` is 4K). The presets are `4k`/`2160p`,
   `1440p`, `1080p`, `936p`, `720p`; the launcher's **F10 → Picture → Output
   Resolution** writes its own override, which wins over the seeded file.
+- **`LARP_PROMPTS` is not a knob, and the glyphs are Xbox-only.** The dump is the
+  Xbox Series build, so the title draws Xbox button icons, and there is no
+  prompt-style switch anywhere: LarpXmem 2.1.1's scripts contain no
+  `prompt`/`glyph`/`dualsense`/`playstation` string, `linux.env` has no such key,
+  and the UI asset db `game/data/ttdb/ui/ttdb_ui.ttpf` (845 MB) matches `Xbox`
+  but matches nothing for `playstation`/`dualsense`. The line was removed from
+  `larp.nix` on 2026-12-13; it had been exported into the launch env and ignored.
+  PS4-style icons would mean replacing UI textures in the title, which the layer
+  does not support (its only asset hook is `LARP_SHADER_REPLACE`).
 - **Caches on NVMe, game on HDD**: 208 GB cannot fit the 59 GB NVMe, and the
   pipeline cache is random reads that a spinning disk does badly.
 
@@ -55,8 +64,10 @@ stable. The runtime needs no extra system libraries on NixOS: it bundles its own
 - CPU i5-10400F (6c/12t, single NUMA node); 15 GB RAM; 9.3 GB swap on NVMe.
 - GPU RX 6700 XT 12 GB (Navi 22). Board ASRock B460M-ITX/ac, BIOS P1.60, UEFI.
 - Proton: 11.0 + Hotfix in `/mnt/hdd/SteamLibrary`, 10.0 + Experimental in `~/.steam`.
-- Controller: Xbox pad on the Microsoft 2.4 GHz dongle → `/dev/input/js0`,
-  prompts set to `xbox`. Switch Pro/8BitDo would need an optional `SDL3.dll`.
+- Controller: Xbox pad on the Microsoft 2.4 GHz dongle → `/dev/input/js0`. The
+  on-screen prompts are Xbox ones because the title is the XSX build, not because
+  of a setting (see the `LARP_PROMPTS` bullet above). Switch Pro/8BitDo pads would
+  need an optional `SDL3.dll`; they would not change the glyphs either.
 - `game_scarlett_master.exe` plus the `.rpf` set plus
   `data/ttdb/graphics/ttdb_graphics.ttpdf` at **exactly 34,411,776 bytes** is
   what the layer consumes; a short `.ttpdf` means a truncated install.

@@ -42,6 +42,10 @@
 #    Expect one slow first launch after the change: the vkd3d/pipeline caches
 #    are scoped by adapter and driver identity.
 #
+#  * Button prompts: not switchable, see the note where the (removed)
+#    LARP_PROMPTS line used to be. Do not re-add it; the setting did nothing and
+#    made a working launch look broken.
+#
 #  * A sched_ext scheduler (scx_lavd) is not worth trying yet. The GPU runs at
 #    95-99% utilisation (the fork's own numbers), so the CPU is not the
 #    bottleneck: the gain would be frame-time consistency, not frame rate, and
@@ -81,8 +85,16 @@ let
     # F10 -> Picture menu writes a different override at runtime.
     LARP_RESOLUTION = "1080p";
 
-    # Xbox pad on the Microsoft 2.4GHz dongle (/dev/input/js0).
-    LARP_PROMPTS = "xbox";
+    # There is deliberately NO prompt/glyph setting here. `LARP_PROMPTS` was
+    # invented in this file and no launcher version reads it: the 2.1.1 AppImage
+    # contains no `prompt`/`glyph`/`dualsense`/`playstation` string in the
+    # scripts it runs, and ~/.config/larp/linux.env (the launcher's own
+    # persisted settings schema, which it rewrites) has no such key. The glyphs
+    # are drawn by the title, and this dump is the Xbox Series build: its UI
+    # asset db, game/data/ttdb/ui/ttdb_ui.ttpf, matches `Xbox` and matches
+    # nothing for `playstation`/`dualsense`. PS4-style icons would need a UI
+    # texture replacement for the XSX title, which neither the fork nor the
+    # repack ships — the layer's only asset hook is LARP_SHADER_REPLACE.
 
     # Caches and saves stay on the defaults (~/.local/share/larp, ~/.cache/larp)
     # on the NVMe: the pipeline cache is ~6 GB of random reads, and the guest
