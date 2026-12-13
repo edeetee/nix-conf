@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """HTTP-aware front door for the local LLM endpoint.
 
 Why this exists
@@ -95,17 +94,15 @@ class Backend:
 
     def _systemctl(self, verb: str) -> bool:
         try:
-            return (
-                subprocess.run(
-                    [*shlex.split(self.args.systemctl), verb, "localLlm.service"],
-                    check=False,
-                    timeout=180,
-                ).returncode
-                == 0
+            result = subprocess.run(
+                [*shlex.split(self.args.systemctl), verb, "localLlm.service"],
+                check=False,
+                timeout=180,
             )
         except (OSError, subprocess.TimeoutExpired) as error:
             print(f"gate: systemctl {verb} failed: {error}", file=sys.stderr, flush=True)
             return False
+        return result.returncode == 0
 
     def ensure_running(self) -> bool:
         """Start the backend if needed and wait for its port to accept."""
@@ -146,11 +143,9 @@ class Backend:
         while True:
             time.sleep(JANITOR_TICK)
             with self.lock:
-                idle = (
-                    self.running
-                    and self.active == 0
-                    and (time.monotonic() - self.last_used) >= self.args.idle_exit
-                )
+                idle_for = time.monotonic() - self.last_used
+                quiet = self.active == 0 and idle_for >= self.args.idle_exit
+                idle = self.running and quiet
             if not idle:
                 continue
             print("gate: idle, stopping localLlm.service", flush=True)

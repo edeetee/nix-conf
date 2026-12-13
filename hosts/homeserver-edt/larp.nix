@@ -62,7 +62,10 @@ let
     # this Proton never asks for it and falls back to esync/fsync.
     PROTON_USE_NTSYNC = "1";
 
-    LARP_GAME_EXE = "/mnt/hdd/games/GTAVI/game_scarlett_master.exe";
+    # The unpacked fitgirl tree keeps the executable one level down; a
+    # hand-corrected linux.env cannot fix a wrong value here on its own, because
+    # the loop below exports these settings over the file (see the note there).
+    LARP_GAME_EXE = "/mnt/hdd/games/GTAVI/game/game_scarlett_master.exe";
 
     # 12 GB VRAM card -> the docs' `series-s` profile; the asset stream budget is
     # the Series X one because the dump is an XSX build.
@@ -121,10 +124,17 @@ ${envLines}
 LARPENV
     fi
 
-    # The launcher reads both the file and the environment; exporting from the
-    # same source keeps them from drifting.
+    # The launcher reads both the file and the environment, and inside it the
+    # environment usually wins — so a key the user has put in the file must NOT be
+    # exported here, or hand edits would be silently overridden. That is how a
+    # stale LARP_GAME_EXE survived a corrected config file once.
+    file_keys=" "
+    if [ -f "$cfg" ]; then
+      file_keys="$file_keys$(grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' "$cfg" | tr -d '=' | tr '\n' ' ') "
+    fi
     while IFS='=' read -r key value; do
       [ -n "$key" ] || continue
+      case " $file_keys " in *" $key "*) continue ;; esac
       export "$key=$value"
     done <<'LARPENV'
 ${envLines}
