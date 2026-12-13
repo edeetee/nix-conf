@@ -25,13 +25,41 @@ fork's AppImage is `LarpXmem-x86_64.AppImage`).
 | Launcher | `hosts/homeserver-edt/larp.nix` → `larp-xmem` wrapper + KDE desktop entry |
 | Launcher config | `~/.config/larp/linux.env` — seeded once by the wrapper, then rewritten by the launcher itself from its own settings model (F10 menu). Treat it as launcher-owned, not Nix-owned: on 2026-12-13 it held 28 keys the seed never wrote (`LARP_FRAME_GENERATION`, `LARP_SHARPENING`, `PROTONPATH=GE-Proton11-17`, …) |
 | Game | `/mnt/hdd/games/GTAVI` (tmpfiles, `edeetee:users 0775`) |
-| Caches / saves | `~/.cache/larp`, `~/.local/share/larp` — NVMe, deliberately not the HDD |
+| Caches / saves | `~/.local/share/larp` — pipeline blobs in `cache/` (5.4 GB), Wine prefix in `pfx/` |
+| Offloaded title data | `~/.local/share/larp-ssd/` — symlinked into the game tree, see below |
 | Repack (source) | `/mnt/hdd/downloads/Grand Theft Auto VI [FitGirl XSX Repack]`, 158.3 GB |
 
 **Updating the AppImage:** download the release, verify the published `.sha256`,
 `chmod +x`, replace the file. No Nix change is needed — the wrapper's path is
 stable. The runtime needs no extra system libraries on NixOS: it bundles its own
 `libxcb-cursor` and `umu-run` (verified via `QT_QPA_PLATFORM=offscreen`).
+
+## NVMe offload for title data (2026-12-13)
+
+The layer has **no asset-location setting**. What it can relocate is its own
+state — `LARP_HOME` / `LARP_LINUX_DATA` / `LARP_LINUX_CACHE` (Wine prefix,
+pipeline blobs, dlss/fsr dirs, `play.log`) — and that already lives on the NVMe.
+Title data is the game's own tree, so any move is a copy + verify + symlink,
+driven by `scripts/larp-ssd-migrate.sh` (`status`, `move <set>`, `verify <set>`,
+`rollback <set>`, `prune <set>`).
+
+Moved so far: **`small`** (2.2 GiB — `shaders.rpf`, `data.rpf`, `textures.rpf`,
+`common.rpf`, `script.rpf`, `ttdb/{ui,graphics,lighting,vfx}`) and **`terrain`**
+(24.0 GiB) into `~/.local/share/larp-ssd/`. Every file was sha256'd on both
+sides before the swap, and the HDD originals still sit beside the symlinks as
+`<name>.orig` — `rollback terrain` puts the tree back in one second; `prune`
+deletes the `.orig` only once you trust the setup.
+
+Cannot move (they do not fit): `levels.rpf` 76 GB, `audio.rpf` 28 GB,
+`pack/story000.rpf` 20 GB. Remaining candidates are `maps` (14.6 GiB), `props`
+(5.6), `peds` (5.3), `interiors` (3.6) — but the NVMe was at 90% after the first
+two moves, so free space first: `sudo nix-collect-garbage -d`, a journal vacuum,
+and pruning the 18 GB of Qwen GGUFs in `/var/lib/llama`.
+
+A/B evidence to collect on the next launch: the timestamp of the first world
+frame and `fps,` lines in `play.log`, plus the `sda` read delta from
+`/proc/diskstats` — if the offloaded sets were the hot ones, the wall time from
+launch to world and the HDD read volume both drop.
 
 ## Decisions already made
 
