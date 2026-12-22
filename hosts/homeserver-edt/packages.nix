@@ -6,6 +6,9 @@
     vim
     wget
     git
+    # `rad`/`radicle-node`/`git-remote-rad`: PengVIn is distributed and updated
+    # over Radicle (see pengvin.nix); the user service keeps the node running.
+    radicle-node
     rocmPackages.rocm-smi
     nvtopPackages.amd
     pkgsRocm.blender

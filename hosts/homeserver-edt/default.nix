@@ -19,7 +19,7 @@
     ./home.nix
     ./mac-share.nix
     ./deploy.nix
-    ./larp.nix
+    ./pengvin.nix
     ../../modules/nixos/steam.nix
     ../../modules/nixos/kodi.nix
     ../../modules/nixos/samba.nix

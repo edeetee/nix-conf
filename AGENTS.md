@@ -304,11 +304,12 @@ hosts/
     packages.nix           — system packages, fonts, users (pinned uid), shell (nixup/nixrs)
     mac-share.nix          — the Mac's SMB share as an on-demand cifs automount at /mnt/mac
     unified-remote.nix      — Unified Remote (phone → media keys), plus mpv-mpris
+    pengvin.nix            — GTA VI via PengVIn (replaces the old LarpXmem/larp.nix)
     pi-agent/              — pi coding agent (deepseek models/settings)
     AUDIO.md               — PipeWire/Wine latency notes; how the audio stack is tuned
     AIRPLAY.md             — AirPlay audio + screen mirroring + now-playing display
     TV-MEDIA.md            — casting to the TV, the phone remote, playing Mac files
-    LARP.md                — GTA VI via the LarpXmem layer: state, decisions, follow-ups
+    PENGVIN.md             — GTA VI via PengVIn: state, decisions, follow-ups
   rpi3b/                   — Raspberry Pi 3B, lean always-on agent host over zerotier
     default.nix            — entrypoint (minimal, no commonModules)
     hardware-configuration.nix — SD root by label (NIXOS_SD)
