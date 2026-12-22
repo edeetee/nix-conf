@@ -92,17 +92,30 @@ here. `radicle-node` is in `packages.nix` and runs as a **user** service
 
 ## Open follow-ups
 
-1. **Resizable BAR is OFF right now** — and PengVIn refuses to be silent about
-   it: `pengvin run --dry-run` warns "resizable BAR is off: the CPU reaches 256
-   MB of the card's memory, so the title's memory stays in system RAM, where it
-   runs out and the GPU is lost within seconds of play." Checked on 2026-12-22:
-   `/sys/bus/pci/devices/0000:03:00.0/resource` reports region 0 as
-   `0xb0000000–0xbfffffff` (256 MB), not the **16G** LARP.md recorded after
-   the 2026-12-13 BIOS change (and the host rebooted at ~20:11 on 2026-12-22).
-   **Re-check Above 4G Decoding / Re-Size BAR / CSM in the BIOS** (ASRock
-   B460M-ITX/ac P1.60) — the boot reached the menu at 100 fps, but the warning
-   says in-world play will lose the GPU within seconds until this is back on.
-   This is the one thing that will bite the first long play session.
+1. **Resizable BAR is OFF right now, but it *was* on — the BIOS setting is being
+   lost across long power-offs.** PengVIn refuses to be silent about it:
+   `pengvin run --dry-run` warns "resizable BAR is off: the CPU reaches 256 MB
+   of the card's memory, so the title's memory stays in system RAM, where it
+   runs out and the GPU is lost within seconds of play."
+
+   The journal gives the timeline (`journalctl -k -b <n> | grep '03:00.0: BAR 0'`):
+   boots on Dec 13 20:51, 22:13 and Dec 14 06:58 all show BAR 0 as
+   `0x4000000000–0x43ffffffff` with the bridge window `0x4000000000–0x440fffffff`
+   (the 16G ReBAR the Dec 13 BIOS change produced). After a clean power-off at
+   Dec 14 07:46 and **12 hours unplugged**, the next boot (Dec 14 19:52) already
+   came up with `0xb0000000–0xbfffffff` (256 MB) and the window back under 4G;
+   it then sat off for 8 days and today's boot is the same 256 MB. The RTC kept
+   correct time across the outage, so the coin cell is at least marginal.
+
+   **Suspect the CR2032 CMOS cell**, replace it, then re-apply Above 4G Decoding
+   = Enabled, Re-Size BAR / C.A.M. = Auto, CSM = Disabled (ASRock B460M-ITX/ac
+   P1.60). Verify on a warm boot *and* after a cold power-off:
+   `head -1 /sys/bus/pci/devices/0000:03:00.0/resource` must start
+   `0x0000000040000000 0x0000000440000000`. The 2026-12-22 boot reached the
+   title menu at 100 fps anyway, but in-world play will lose the GPU within
+   seconds until the 16G BAR is back. (The kernel does expose
+   `resource0_resize` — supported sizes mask `0x7f00` — but resizing the BAR
+   live needs Above 4G Decoding and root; fix the BIOS/battery, not that.)
 2. **In-app updates don't work on NixOS** (see Updating above); the launcher's
    Update tab runs `install.sh`, which requires `rustup`. Either ignore it and
    use the manual recipe, or wrap a rustup shim if the updates become frequent.
