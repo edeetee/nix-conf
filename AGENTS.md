@@ -112,6 +112,22 @@ they vanish on reboot or service restart. When debugging, it's fine to test live
 but once you find what works, **always encode it in the nix-conf** and push.
 Otherwise the fix is lost and the next agent (or reboot) starts from scratch.
 
+**Exception — an imperative upstream install with a thin Nix shim is acceptable**
+when the tool is only useful on one system (e.g. `homeserver-edt`'s GPU/game
+stack) and upstream ships signed releases faster than a Nix pin can track
+(PengVIn over Radicle is the model, see `hosts/homeserver-edt/pengvin.nix` and
+`PENGVIN.md`). Pin nothing and rebuild nothing in Nix; instead:
+- install the upstream build into `~` (`~/.local/share/<Tool>`, `~/dev/<tool>`) by
+  its own documented recipe, and check it actually starts;
+- let Nix own only what has to survive a rebuild or a wiped home: runtime libs /
+  wrapper (`LD_LIBRARY_PATH` for dlopen'd Vulkan/Wayland/ALSA libs), desktop
+  entries, user/systemd services, mounts, packages needed for updates (`radicle-node`);
+- write the exact install/update recipe plus decisions and follow-ups into the host's
+  `.md` (e.g. `PENGVIN.md`) and delete the module it replaces rather than leaving both;
+- do not use this for shared modules (`modules/`), anything needing reproducibility
+  or real secrets, or where an upstream build is not the point — when in doubt, the
+  normal Nix package is still the default.
+
 ### 1. Directories with side effects
 Some NixOS service modules create systemd-tmpfiles rules that silently chown/chmod
 directories. Before setting a service's working directory, data directory, or
