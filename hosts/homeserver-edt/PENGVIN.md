@@ -27,7 +27,7 @@ The repo contains zero game files; they come from the installed repack.
 | Patched RADV + FSR deps (on HDD) | `/mnt/hdd/games/pengvin/deps` — `mesa-inst/`, `fsr4/`, `mesa/` (source+build), `venv/` |
 | Launcher config | `~/.config/PengVIn/config.toml` — user-owned, like `~/.config/larp/linux.env` was; the launcher and the pause menu rewrite it |
 | Game | `/mnt/ssd/larp/GTAVI/game` — TONIC USB SSD (exFAT, UUID `6762-9A9F`), mounted at `/mnt/ssd` by `pengvin.nix`; exe `game_scarlett_master.exe`, `shaders.rpf`, `data/ttdb/…` |
-| Saves / shader cache / logs | `~/.local/share/PengVIn/saves`, `~/.cache/PengVIn` (142 MB after first boot), `~/.local/state/PengVIn/runs` |
+| Saves / shader cache / logs | `~/.local/share/PengVIn/saves`, `/mnt/hdd/games/pengvin/cache` (2.5 GB after the full shader compile — moved off the root NVMe on 2026-12-22, was `~/.cache/PengVIn`), `~/.local/state/PengVIn/runs` |
 | Old LarpXmem AppImage | `~/Apps/LarpXmem-x86_64.AppImage` (left in place, no longer wired up) |
 
 **Updating** is manual on NixOS (`pengvin install` writes a desktop entry that
@@ -84,11 +84,40 @@ here. `radicle-node` is in `packages.nix` and runs as a **user** service
   8G leaves the title ~5.5G (`MemoryMax`), under Series S's 7,776 MiB. 4G
   leaves ~9.6G; still stop Kodi/AirPlay/llama before playing on this 15.9 GiB
   box.
-- `[run] precompile = "smart"` — essential shaders only upfront; `all` would
-  compile every one of the ~28k programs in `shaders.rpf` before the title
-  starts (the launch default). Raise it once the caches are warm if wanted.
+- `[run] precompile = "smart"` — only the shaders earlier runs recorded in
+  `shaders/first-use.bin` (restricted to PengVIn's essential subset) are built
+  before the title starts. Kept after the full compile below: `smart` is then
+  a no-op start until a new shader is used, and the next launch prebuilds it.
+  The 2026-12-22 first boot showed why `all` matters on a cold cache: the
+  intro compiled **832 shader stages on the title thread** (0.5–2.8 s each,
+  compiler `misses=347 missed_ms=187598` ≈ 3 min of stalls), which is the
+  "black screen / freezes" that followed reaching the title.
 - `[paths] deps = "/mnt/hdd/games/pengvin/deps"` — keeps the multi-GB patched
-  RADV tree off the root NVMe. Saves/cache/logs stay on the NVMe defaults.
+  RADV tree off the root NVMe.
+- `[paths] cache = "/mnt/hdd/games/pengvin/cache"` — moved there 2026-12-22
+  (was `~/.cache/PengVIn`, 410 MB, moved as-is). Root NVMe has only 14 GB
+  free; the full shader store is 2.5 GB now and would not have fitted next to
+  the Nix store. Saves/logs stay on the NVMe defaults.
+
+## Shader precompile (2026-12-22)
+
+Ran once, title closed (it holds `~/.local/state/PengVIn/run.lock`, exit 14
+"one run at a time" otherwise — `pengvin gui` holds it too):
+
+```bash
+/run/current-system/sw/bin/pengvin shaders compile
+```
+
+Result: **58,843/58,843 jobs, 18,960 compiled, 30,342 cached, 0 failed, 833 s**
+(49,302 pipelines from 27,907 shipped programs; store grew 410 MB → 2.5 GB).
+It draws its own progress window (`pengvin shaders-progress`) on the TV —
+that window is only spawned from the terminal reporter, which is why a
+launch from `pengvin gui` showed no preloading at all.
+
+**Run it through the Nix wrapper** (`/run/current-system/sw/bin/pengvin`),
+not `~/.local/share/PengVIn/current/pengvin`: the raw binary fails with
+`shaders: no Vulkan device` because the wrapper's `LD_LIBRARY_PATH` is what
+supplies `libvulkan.so.1` (see `pengvin.nix`).
 
 ## Open follow-ups
 
