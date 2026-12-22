@@ -36,6 +36,11 @@ let
     # across reboots until "TV UI" is tapped again.
     "TV UI" = "systemctl --user start kodi-tv";
     "Desktop" = "systemctl --user stop kodi-tv";
+    # Straight into the BIOS setup menu (systemctl reboot --firmware-setup via
+    # the NOPASSWD rule in modules/nixos/reboot-to-windows.nix). For the
+    # ReBAR/CMOS work in PENGVIN.md; the box reboots, so the phone connection
+    # drops until it is back.
+    "BIOS" = "reboot-to-bios";
   };
 
   # KDE's own ids have the shape 8_4_4_4_12 below an md5, e.g.

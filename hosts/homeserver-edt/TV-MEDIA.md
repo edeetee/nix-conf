@@ -143,32 +143,29 @@ The daemon already autostarts as a user unit
 (`app-org.kde.kdeconnect.daemon@autostart.service`, from the xdg autostart
 entry), and the iPhone is paired — so this is only about the commands.
 
-Two commands are registered for the paired phone:
+Three commands are registered for the paired phone (source of truth:
+`kde-connect-run-commands.nix`, written into every paired device's directory
+by the home-manager activation in `kde.nix`):
 
 | Name | Command |
 | --- | --- |
 | `TV UI` | `systemctl --user start kodi-tv` |
 | `Desktop` | `systemctl --user stop kodi-tv` |
+| `BIOS` | `reboot-to-bios` (`systemctl reboot --firmware-setup`, NOPASSWD) |
 
 `start` is idempotent — tapping it while Kodi runs is a no-op, whereas launching
 the binary again would open a second window. That is why these go through
-systemd rather than executing `kodi`. Neither needs root, and `stop` leaves Kodi
-quit until the next login, which is what makes the desktop usable.
+systemd rather than executing `kodi`. Neither needs root, and because Kodi is
+no longer autostarted (2026-12-22), a stopped Kodi stays stopped across reboots
+until `TV UI` is tapped. `BIOS` reboots the box into the firmware setup menu
+(`--firmware-setup`; firmware advertises support, OsIndicationsSupported = 0x3);
+for the ReBAR/CMOS work, see `PENGVIN.md`.
 
-**These are per-device application state, not NixOS config.** The plugin stores
-them per paired device, as a KConfig file with a JSON blob:
-
-```
-~/.config/kdeconnect/<device-id>/kdeconnect_runcommand/config
-  [General]
-  commands="@ByteArray({\"<uuid>\":{\"command\":\"…\",\"name\":\"…\"}})"
-```
-
-Consequences: the file is owned by the app (it rewrites the value whenever the
-phone edits the list), the path contains the phone's pairing id, and **re-pairing
-the phone loses the commands**. So they are *not* declared in this repo —
-re-add them from the phone: KDE Connect app → `homeserver-edt` → Run command →
-Add command. (The tracked copy of this fact is this document.)
+**The phone app rewrites the file** (`~/.config/kdeconnect/<device-id>/kdeconnect_runcommand/config`,
+a KConfig `@ByteArray` JSON blob) whenever the list is edited on the phone, and
+**re-pairing loses the commands** — the activation above re-installs them into
+every paired device directory on the next rebuild, but the phone may need a
+reconnect before it sees a newly added command (`BIOS`).
 
 ## 3. Playing files that live on the Mac
 

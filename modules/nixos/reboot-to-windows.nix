@@ -29,6 +29,16 @@ let
     ${pkgs.systemd}/bin/systemctl reboot
   '';
 
+  # `systemctl reboot --firmware-setup`: writes EFI OsIndications BootToFWUI
+  # (the firmware advertises support: OsIndicationsSupported = 0x3) and reboots
+  # straight into the BIOS setup menu. Needed for the ReBAR/CMOS fix recorded in
+  # hosts/homeserver-edt/PENGVIN.md; runnable from the phone's KDE Connect
+  # "BIOS" run command or as `reboot-to-bios` (the script calls sudo for you,
+  # and the sudoers rule below allows just that one systemctl argv).
+  reboot-to-bios-script = pkgs.writeShellScriptBin "reboot-to-bios" ''
+    exec ${pkgs.sudo}/bin/sudo ${pkgs.systemd}/bin/systemctl reboot --firmware-setup
+  '';
+
   # Auto-reboot service that checks for display and idle status
   auto-reboot-to-windows-script = pkgs.writeShellScriptBin "auto-reboot-to-windows-check" ''
     #!/usr/bin/env bash
@@ -65,6 +75,7 @@ in
   # Install the reboot script
   environment.systemPackages = [
     reboot-to-windows-script
+    reboot-to-bios-script
     auto-reboot-to-windows-script
   ];
 
@@ -147,6 +158,11 @@ in
         }
         {
           command = "${pkgs.systemd}/bin/systemctl reboot";
+          options = [ "NOPASSWD" ];
+        }
+        # Exact argv: `reboot --firmware-setup` only, nothing else on systemctl.
+        {
+          command = "${pkgs.systemd}/bin/systemctl reboot --firmware-setup";
           options = [ "NOPASSWD" ];
         }
         {

@@ -279,9 +279,10 @@ ssh homeserver-edt.local 'timeout 10 ls <path>; curl -4 -m 10 -sS -o /dev/null -
   became a revert commit.)
 - **When the answer is behind a permission boundary, ask for the one command.**
   `/var/lib/jellyfin` and `secrets.yaml` are 0700/root-only; `sudo -n -l` on the
-  host grants NOPASSWD for exactly `nixos-deploy`, `efibootmgr` and
-  `systemctl reboot`, so anything else needs the user — which is a message, not
-  a config change.
+  host grants NOPASSWD for exactly `nixos-deploy`, `efibootmgr`,
+  `systemctl reboot` (and only its `--firmware-setup` argv, via the
+  `reboot-to-bios` wrapper), and `reboot-to-windows`, so anything else needs the
+  user — which is a message, not a config change.
 - **The one real exception is a service's own sandbox** (`PrivateUsers`,
   `ProtectSystem`, mount namespaces), when you need to reproduce *its* view of
   the filesystem. Say why you need it, keep it to one deploy, and remove it in
