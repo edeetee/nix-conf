@@ -31,9 +31,9 @@ let
     # Kodi is the TV UI (modules/nixos/kodi.nix, plans/kodi-tv.md). One mechanism
     # now instead of two: there is no second shell to swap in place and no
     # session file to rewrite, because SDDM always autologins into Plasma.
-    # `stop` leaves the desktop, and nothing brings Kodi back until the next
-    # login — that is what makes "quit stays quit" work, so `start` is the way
-    # back to the TV.
+    # Kodi no longer autostarts with the session (2026-12-22): "TV UI" is the
+    # way back to the TV, "Desktop" stops it, and a stopped Kodi stays stopped
+    # across reboots until "TV UI" is tapped again.
     "TV UI" = "systemctl --user start kodi-tv";
     "Desktop" = "systemctl --user stop kodi-tv";
   };

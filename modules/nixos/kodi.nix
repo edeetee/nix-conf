@@ -83,21 +83,26 @@ in
   # never be forwarded. 8096 (Jellyfin) is gone with the service.
   networking.firewall.allowedTCPPorts = [ 8081 ];
 
-  # Starts with the session, the way jellyfin-desktop used to.
+  # NOT autostarted with the session (changed 2026-12-22): the TV sits on the
+  # desktop until the owner starts Kodi from the phone — KDE Connect's
+  # "TV UI" run command (`systemctl --user start kodi-tv`, see
+  # kde-connect-run-commands.nix) — or over ssh. The unit has no `wantedBy` on
+  # purpose, so `start`/`stop` are the only switches; "Desktop" stops it again.
   #
   # Restart=on-failure, deliberately not `always`: a crash comes back, but
-  # quitting Kodi must stay quit — that is now the whole answer to "how do I get
-  # to the desktop from the couch", which used to cost tv-session.nix, a state
-  # file and an SDDM relogin. `systemctl --user start|stop kodi-tv` is the
-  # phone-side switch (see kde-connect-run-commands.nix).
+  # quitting Kodi must stay quit. And a stopped Kodi must stay stopped (it is
+  # no longer pulled back in at login).
+  #
+  # The phone's Kodi Remote / Kore app (JSON-RPC :8081) cannot wake a stopped
+  # Kodi: its HTTP server only exists while Kodi runs. The wake from the phone
+  # is the KDE Connect run command, not the Kodi remote app.
+  #
+  # `systemctl --user start|stop kodi-tv` is the phone-side switch (see
+  # kde-connect-run-commands.nix).
   #
   # No --fullscreen flag here on purpose: check `kodi --help` on the box before
   # hard-coding one, and Kodi persists the fullscreen state in guisettings
   # anyway, so the first run is the one that sets it.
-  #
-  # Note the repo-wide gotcha: a *new* user unit is enabled but not started for a
-  # user manager that is already running, so after the first deploy that adds
-  # this, start it by hand once (or reboot).
   # Downloading a torrent is now the only manual step: the timer runs the movie
   # importer (release name -> `Title (Year)`), links any new episodes into
   # `Shows/<Show>/Season NN/`, and asks Kodi to scan — but only when something
@@ -126,7 +131,8 @@ in
 
   systemd.user.services.kodi-tv = {
     description = "Kodi (TV UI)";
-    wantedBy = [ "plasma-plasmashell.service" ];
+    # No wantedBy: see the comment above — started from the phone ("TV UI") or
+    # by hand, never at boot/login.
     after = [
       "plasma-plasmashell.service"
       "pipewire.service"

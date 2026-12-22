@@ -5,7 +5,7 @@ onto the Sony TV that this box drives:
 
 | Want | Mechanism | Needs the phone? |
 | --- | --- | --- |
-| A TV-shaped UI on the box (couch launcher, library, player) | **Kodi** (`modules/nixos/kodi.nix`), fullscreen inside Plasma, autostarted with the session | No |
+| A TV-shaped UI on the box (couch launcher, library, player) | **Kodi** (`modules/nixos/kodi.nix`), fullscreen inside Plasma, **not** autostarted — start it from the phone (KDE Connect › `TV UI`) or ssh | Yes |
 | Drive Kodi from the phone | **Official Kodi Remote** (iOS, free) or Kore (Android) over `:8080`, or Unified Remote arrows → Kodi's own keyboard navigation | Yes |
 | Launch games from the TV UI | Kodi's **Steam Launcher** addon, or a controller press → `steam-on-demand` | No |
 | Play/pause/volume for mpv (or anything else on MPRIS) from the phone | Unified Remote's free Media remote + mpv-mpris | Yes |
@@ -17,8 +17,10 @@ AirPlay (audio + screen mirroring) is a fifth, unrelated path — that one is in
 
 ## 1. Kodi is the TV app
 
-The box is a TV: SDDM autologins to Plasma, Plasma is invisible behind **Kodi**,
-and quitting Kodi is how you get to the desktop. `modules/nixos/kodi.nix` owns
+The box is a TV: SDDM autologins to Plasma, and **Kodi** is the TV UI. Since
+2026-12-22 Kodi no longer autostarts with the session — the TV sits on the
+Plasma desktop until the phone's KDE Connect **TV UI** run command (or ssh)
+starts `kodi-tv`, and **Desktop** stops it again. `modules/nixos/kodi.nix` owns
 that; the design and the history it replaced are in `plans/kodi-tv.md`. Before
 this the TV was a Plezy + plasma-bigscreen + Jellyfin stack — all three are gone
 and this document no longer describes them.
@@ -37,9 +39,15 @@ ssh homeserver-edt.local 'XDG_RUNTIME_DIR=/run/user/1000 systemctl --user stop k
 
 Decisions worth remembering:
 
-- **`Restart=on-failure`, not `always`.** A crash comes back; quitting stays
-  quit. That is the entire "way back to the desktop" mechanism now — there is no
-  session switcher, no state file and no SDDM relogin any more.
+- **`Restart=on-failure`, not `always`; no `wantedBy`.** A crash comes back;
+  quitting stays quit; and Kodi is not pulled back in at login either. The
+  phone's KDE Connect `TV UI` / `Desktop` run commands are the switches (or
+  `systemctl --user start|stop kodi-tv` over ssh). There is no session switcher,
+  no state file and no SDDM relogin any more.
+- **The Kodi Remote app cannot wake a stopped Kodi.** Official Kodi Remote / Kore /
+  Chorus2 talk JSON-RPC on `:8081`, which only exists while Kodi runs; starting
+  from the phone means the KDE Connect `TV UI` run command. (Unified Remote's
+  arrow keys likewise need Kodi already running.)
 - **Content is `/mnt/hdd/downloads`** (the transmission folder), scraped by Kodi
   itself. `scripts/jellyfin-movie-import.sh` hardlinks films into
   `/mnt/hdd/media/library/movies` as `<Title> (<Year>)`, which any scraper matches

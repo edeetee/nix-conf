@@ -285,7 +285,7 @@ the next reader does not reopen them by accident.
 | # | Decision | Where it landed |
 | --- | --- | --- |
 | D1 | Session shape **A** — fullscreen inside Plasma | `modules/nixos/kodi.nix` header explains why (compositor for `steam-launcher`, pipewire-pulse for audio) |
-| D2 | **Always autostart**, no state file; `Restart=on-failure` | same file; `stop` is the way to the desktop |
+| D2 | ~~**Always autostart**, no state file; `Restart=on-failure`~~ — **changed 2026-12-22**: no autostart (`wantedBy` removed); started from the phone's KDE Connect `TV UI` run command, stopped by `Desktop`; `Restart=on-failure` still keeps quit quit | `modules/nixos/kodi.nix`, `kde-connect-run-commands.nix` |
 | D3 | **Not implemented yet** — there is nothing to snapshot before Kodi has run once | module header names D3 as the follow-up |
 | D4 | `arr.nix` **kept**, with a header saying its Jellyfin half is stale | `modules/nixos/arr.nix` |
 | D5 | Homepage **kept**, serving Cockpit + Transmission; the Media group is gone | `services.nix` |
