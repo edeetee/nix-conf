@@ -11,3 +11,13 @@ darwin/secrets
 # Nix build output symlink
 result
 result-*
+
+# pi-agent on the server: runtime state stays untracked (sessions, npm cache,
+# auth.json, bin, crashes.json); config files are tracked.
+hosts/homeserver-edt/pi-agent/*
+!hosts/homeserver-edt/pi-agent/settings.json
+!hosts/homeserver-edt/pi-agent/models.json
+!hosts/homeserver-edt/pi-agent/extensions/
+
+# Python bytecode from local syntax checks
+__pycache__/
