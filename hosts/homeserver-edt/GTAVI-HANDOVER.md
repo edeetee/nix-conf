@@ -1,8 +1,10 @@
 # GTA VI on homeserver-edt — handover, 2026-12-13 ~08:50 NZDT
 
-Read `hosts/homeserver-edt/LARP.md` for the durable design (launcher, profiles,
-AppImage, ReBAR follow-up). This file is the *live* state of the extraction work
-and is meant to be deleted once the game runs.
+> **Historical.** This is the Dec 13 extraction handover from the LarpXmem era;
+> the title now launches under **PengVIn** — read
+> `hosts/homeserver-edt/PENGVIN.md` for the current state. Kept for the
+> extraction notes below (paths, the `unfit` diagnosis, the traps); `LARP.md`
+> and `larp.nix` were deleted when PengVIn replaced them.
 
 ## State in one paragraph
 
