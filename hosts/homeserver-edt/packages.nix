@@ -24,6 +24,9 @@
     # so it plays through whatever is currently selected.
     mpv
     vlc
+    # Was a local-only edit to modules/common.nix ("flake.local"); the only
+    # host that wants it is this one.
+    stremio-linux-shell
     # Speaks the same MPRIS interface that mpv-mpris exposes (unified-remote.nix):
     # the CLI that proves the plugin loaded, and what a KDE Connect run command
     # would call to pause/play mpv from the phone. See TV-MEDIA.md.
