@@ -114,6 +114,28 @@ It draws its own progress window (`pengvin shaders-progress`) on the TV —
 that window is only spawned from the terminal reporter, which is why a
 launch from `pengvin gui` showed no preloading at all.
 
+**The wrapper re-asserts the binary's ELF interpreter** on every launch. The
+binary comes from the repo's devShell, whose nixpkgs pin is newer than this
+host's (glibc 2.44 vs 2.42), so its `PT_INTERP` is a store path outside the
+system closure. On 2026-12-23 the boot-time `nix-gc` deleted it (6514 paths) and
+`pengvin` failed before `main` with `cannot execute: required file not found` —
+the install looked fine and `run.lock` was a red herring (it is an `flock`, a
+leftover file with a dead pid blocks nothing). The wrapper now runs
+`nix-store --add-root /nix/var/nix/gcroots/per-user/$USER/pengvin-glibc -r <glibc>`
+first, which restores the path from `cache.nixos.org` if needed and roots it so
+the next GC keeps it. If that fails the cache no longer has the path — rebuild
+via the recipe above.
+
+The **patched RADV** in `deps/mesa-inst` has the same problem a step further out:
+its RPATHs name ~19 store paths from the devShell (libdrm 2.4.134, expat,
+libx11, wayland, gcc-lib, …) and all of them were collected in the same sweep.
+`pengvin setup --dry-run` reported "the driver there needs libdrm_amdgpu.so.1,
+which is gone" and `setup`/`run` would rebuild mesa from source to recover.
+`scripts/pengvin-gcroot.sh` (run as edeetee on the server, no root) fetches and
+roots every RPATH store path plus the binary's interpreter; re-run it after
+`pengvin setup`, a PengVIn rebuild, or whenever a `--dry-run` mentions a missing
+library. Both sets of roots live in `/nix/var/nix/gcroots/per-user/edeetee/`.
+
 **Run it through the Nix wrapper** (`/run/current-system/sw/bin/pengvin`),
 not `~/.local/share/PengVIn/current/pengvin`: the raw binary fails with
 `shaders: no Vulkan device` because the wrapper's `LD_LIBRARY_PATH` is what

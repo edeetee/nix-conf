@@ -47,6 +47,22 @@ let
       echo "pengvin: $installed is missing; build and install PengVIn (see PENGVIN.md)." >&2
       exit 1
     fi
+
+    # The binary is built with `nix develop` in the upstream repo, whose nixpkgs
+    # pin has a newer glibc than this host (2.44 vs 2.42), so its ELF interpreter
+    # is a store path outside the system closure. nix.gc.automatic collected that
+    # path at boot on 2026-12-23 and exec then failed outright ("cannot execute:
+    # required file not found"). Assert it, re-fetching it from the binary cache
+    # if it is gone, and pin it as a GC root so the next nix-gc leaves it alone.
+    interp="$(${pkgs.patchelf}/bin/patchelf --print-interpreter "$installed")"
+    glibc="''${interp%/lib/*}"
+    if ! nix-store --add-root "/nix/var/nix/gcroots/per-user/$USER/pengvin-glibc" \
+      -r "$glibc" >/dev/null; then
+      echo "pengvin: the binary's ELF interpreter $interp is missing and could not be restored;" >&2
+      echo "pengvin: rebuild and reinstall PengVIn (see PENGVIN.md)." >&2
+      exit 1
+    fi
+
     export LD_LIBRARY_PATH=${lib.makeLibraryPath runtimeLibs}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
     exec "$installed" "$@"
   '';
