@@ -41,11 +41,13 @@ nixrs   # just the switch, no pull (use when the tree is already up to date)
 quickest way to see what is about to be deployed. Three things to know before
 relying on it:
 
-1. **The server carries local-only commits** (`flake.local`, `deepseek api key`,
-   which touch `secrets.yaml` and `modules/common.nix`). `pull.rebase` is set to
-   `true` there, so `nixup` rebases those two on top of `origin/main` — that is
-   the intended workflow. Never force-update or reset the server's checkout, and
-   never push from the server.
+1. **The server checkout tracks `origin/main` exactly.** The old local-only
+   commits (`flake.local`, the `secrets.yaml` edits) were folded into the repo on
+   2026-12-24: `stremio-linux-shell` lives in `hosts/homeserver-edt/packages.nix`
+   and the repo's `secrets.yaml` is the server's own encrypted file. `pull.rebase`
+   is still `true` there; never force-update or reset the server's checkout, and
+   never push from the server — commits and pushes belong to the Mac so the two
+   checkouts cannot diverge again.
 2. **New user units are enabled but not started.** `nixos-rebuild switch` does
    not start units that are new for a *user manager that is already running* (it
    only does that on the next login/reboot), and `graphical-session.target` is
@@ -209,9 +211,11 @@ If a module needs platform-specific options, either:
 - Add the equivalent Darwin module to the flake (e.g. `sops-nix.darwinModules.sops`)
 
 ### 8. Secrets (sops-nix)
-- Secrets live in `hosts/homeserver-edt/secrets.yaml` (encrypted).
-- Edit with: `sops hosts/homeserver-edt/secrets.yaml` — **on the server.** See
-  "Editing from a Mac" below for why, and what to run instead.
+- Secrets live in `hosts/homeserver-edt/secrets.yaml` (encrypted, and encrypted
+  to the current `.sops.yaml` group: homeserver-edt + edeetee + macbook-max), so
+  it can be edited from either machine:
+  `sops hosts/homeserver-edt/secrets.yaml`, then commit and push on the Mac (or
+  `./scripts/secrets-edit.sh` to edit the server's copy in place — see below).
 - Access in NixOS config as: `config.sops.secrets.<name>.path`
 - Age keys are derived from SSH host keys. To add a new host:
   ```
@@ -224,26 +228,21 @@ If a module needs platform-specific options, either:
 
 ### Editing from a Mac
 
-`secrets.yaml` is effectively **server-owned**, for two reasons that both have
-to be understood before touching it from a laptop:
-
-1. The committed file's metadata lists only the server's keys, so a laptop
-   cannot decrypt the repo copy at all.
-2. The server carries local-only commits on this file (`deepseek api key`,
-   `flake.local`) that add keys the repo copy does not have — and sops-nix reads
-   the *server's* working copy. Committing an edit on the laptop and pushing it
-   makes the next `nixup` rebase collide on an encrypted file, which cannot be
-   merged by hand.
-
-So use:
+`secrets.yaml` is a normal tracked file again. Since 2026-12-24 the repo copy *is*
+what the server builds from — 2 secrets, encrypted to homeserver-edt, edeetee and
+macbook-max (the current `.sops.yaml` group) — so the Mac decrypts it directly:
 
 ```
-./scripts/secrets-edit.sh
+sops hosts/homeserver-edt/secrets.yaml   # or --config .sops.yaml
 ```
 
-— it fetches the server's copy over ssh, opens `sops` on it, pushes it back,
-validates that the server can still decrypt it, and commits it there (where the
-local-only commits live, so nothing has to be reconciled).
+Then commit and push; the server gets it with the next `nixup`. There is no
+merge hazard because no branch or commit in flight carries a second version of
+the file, and sops-nix reads the deployed working copy, which is the repo file.
+
+`./scripts/secrets-edit.sh` remains for editing the server's copy in place
+(fetch over ssh → edit → validate → commit on the server). Use it if the
+server's file is ever changed out of band.
 
 The laptop's age key was added 2026-10-14 (recipient `&macbook-max` in
 `.sops.yaml`) and lives where sops actually looks on macOS:
