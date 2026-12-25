@@ -60,19 +60,15 @@
     (pkgs.runCommand "steamrun-lib" { } "mkdir $out; ln -s ${pkgs.steam-run.fhsenv}/usr/lib64 $out/lib")
   ];
 
-  ## Start Steam in gamepad mode when a controller is connected or the home button is pressed
-  # udev: auto-start when any game controller is plugged in / connected
-  services.udev.extraRules = ''
-    ACTION=="add", ENV{ID_INPUT_JOYSTICK}=="1", \
-      RUN+="${pkgs.systemd}/bin/systemctl --no-block --machine=edeetee@.host --user start steam-on-demand.service"
-  '';
-
-  # triggerhappy: fallback — press the home (mode) button to start Steam
+  ## Start Steam in gamepad mode when the controller's PS/home (mode) button is pressed.
+  # Deliberately NO udev rule on controller connect: plugging a pad in (or waking it)
+  # must not launch Steam by itself — only the button press does.
+  # triggerhappy: BTN_MODE is the PS/Xbox guide button on xpad/xone/hid-playstation.
   services.triggerhappy = {
     enable = true;
     user = "root";
     extraConfig = ''
-      BTN_MODE 1 systemctl --machine=edeetee@.host --user start steam-on-demand.service
+      BTN_MODE 1 systemctl --no-block --machine=edeetee@.host --user start steam-on-demand.service
     '';
   };
 
