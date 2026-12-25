@@ -28,7 +28,7 @@
     # per host: the git config (email overridden per host in
     # ~/.gitconfig.local, which the shared file includes last) and ~/.hushlogin.
     "L+ /home/edeetee/.gitconfig - - - - /home/edeetee/dev/nix-conf/home/.gitconfig"
-    "C+ /home/edeetee/.gitconfig.local 0644 edeetee users /home/edeetee/dev/nix-conf/hosts/homeserver-edt/gitconfig.local"
+    "C+ /home/edeetee/.gitconfig.local 0644 edeetee users - /home/edeetee/dev/nix-conf/hosts/homeserver-edt/gitconfig.local"
     "f /home/edeetee/.hushlogin 0644 edeetee users -"
   ];
 }
