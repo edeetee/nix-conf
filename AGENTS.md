@@ -335,6 +335,33 @@ both the server and the Macs (the server's `~/.pi/agent` is a whole-dir symlink
 to `hosts/homeserver-edt/pi-agent`, re-created on every switch by tmpfiles `L+`
 in `hosts/homeserver-edt/pi-agent.nix`).
 
+### 12. User files: shared by default, declared never hand-made
+
+Anything under `~` that more than one host uses belongs in **`home/`** (or
+`.config/` for XDG dirs), not in a host directory and not created by hand:
+
+- **Shared by every host:** `home/.gitconfig`, `home/pi-agent/{settings,models}.json`,
+  `home/pi-agent/extensions/*.ts`, `home/pi-agent/AGENTS.md`
+  (→ `~/.pi/agent/AGENTS.md`, the user-level instructions pi applies in every
+  repo), and the `.config/<app>` dirs.
+- **How each host links them:** the Macs through `darwin/home.nix`
+  (`mkOutOfStoreSymlink`, per-file or per-dir); the NixOS server through
+  `systemd.tmpfiles.rules` `L+` in `hosts/homeserver-edt/pi-agent.nix`. Add a
+  new shared file in `home/` → add its line in *both* places. Never hand-create
+  a `~` symlink: a wiped home or a fresh clone would lose it and drift silently.
+- **Whole-dir symlink convention** (keeps editing live, no rebuild): on the
+  server `~/.pi/agent` *is* a symlink to `hosts/homeserver-edt/pi-agent/`, whose
+  shared files are in-repo symlinks back to `home/pi-agent/`. Runtime state
+  (`sessions/`, `auth.json`, `npm/`, `models-store.json`, `crashes.json`)
+  stays untracked there.
+- **Per-host values** go in a per-host file or an include: e.g. the git email
+  is `~/.gitconfig.local` (copied by tmpfiles `C+` from
+  `hosts/homeserver-edt/gitconfig.local`; the shared `.gitconfig` includes it
+  last). Don't fork a whole shared file for one line.
+- **Genuinely single-host things stay out of `home/`:** macOS apps (hammerspoon,
+  karabiner, raycast, cmux extensions/skills), the local llama model gate, the
+  rpi's `dsh`/`piq.sh`. They live in `darwin/`.
+
 ## Repo structure
 ```
 flake.nix                  — inputs, outputs, all machine definitions
@@ -382,8 +409,13 @@ hosts/
   happen on the Mac, never on the Pi. See hosts/sink-pi/README.md.
 
 home/
+  .gitconfig               — shared git config (per-host email in ~/.gitconfig.local)
   pi-agent/AGENTS.md       — global (user-level ~/.pi/agent) agent rules shared by the
-                             server and the Macs; extensions/*.ts are the ones both use
+                             server and the Macs
+  pi-agent/settings.json   — shared pi settings (the Mac's; both hosts link it)
+  pi-agent/models.json     — shared providers/models; apiKey resolves on either host
+  pi-agent/extensions/     — extensions both hosts use: budget, compact-bash-call,
+                             idle-compact
 
 modules/
   common.nix               — shared config (shell, packages, aliases) for all machines
@@ -432,8 +464,9 @@ plans/                     — design docs for proposed (not yet built) changes
   README.md                — lifecycle + index of plans
   vaultwarden.md           — self-hosted Bitwarden (Vaultwarden), LAN-only, replicated
 
-darwin/                    — macOS Darwin config (MacBooks)
-.config/                   — managed dotfiles synced via home-manager
+darwin/                    — macOS Darwin config (MacBooks); Mac-only user files too
+.config/                   — shared dotfiles (ghostty, jj, jjui, kitty, zed): home-manager
+                             whole-dir symlinks on the Mac, tmpfiles L+ on the server
 .sops.yaml                 — sops-nix secret encryption config
 ```
 

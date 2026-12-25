@@ -7,6 +7,13 @@ Source of truth: `home/pi-agent/AGENTS.md` in `edeetee/nix-conf`, symlinked to
 symlink back here. A repository's own `AGENTS.md` adds project rules and wins on
 conflict with anything here.
 
+## Where shared user config lives
+
+User-level files shared between the Macs and the server live in `home/` in
+`edeetee/nix-conf` (see `AGENTS.md` there, §12). Do not hand-create symlinks in
+`~` — they are declared (home-manager on the Mac, tmpfiles `L+` on the server)
+and a hand-made link is lost on a wiped home.
+
 ## Nix: store hits vs. paying for a download
 
 `nix shell nixpkgs#pkg` resolves through the pinned system registry, which is
