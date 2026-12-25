@@ -44,6 +44,10 @@ in
       set -euo pipefail
       roots="''${XDG_DATA_HOME:-$HOME/.local/share}/nixsh-roots"
       mkdir -p "$roots"
+      # Age out roots not used in NIXSH_KEEP_DAYS (default 30). Every use
+      # rewrites the link, so its mtime is a last-used stamp; the store paths
+      # themselves are collected by the next nix-gc once the link is gone.
+      find "$roots" -maxdepth 1 -type l -mtime +"''${NIXSH_KEEP_DAYS:-30}" -delete 2>/dev/null || true
       for a in "$@"; do
         case "$a" in -c|--command|--) break ;; esac
         case "$a" in -*) continue ;; esac

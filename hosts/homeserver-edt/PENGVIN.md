@@ -121,10 +121,14 @@ system closure. On 2026-12-23 the boot-time `nix-gc` deleted it (6514 paths) and
 `pengvin` failed before `main` with `cannot execute: required file not found` —
 the install looked fine and `run.lock` was a red herring (it is an `flock`, a
 leftover file with a dead pid blocks nothing). The wrapper now runs
-`nix-store --add-root /nix/var/nix/gcroots/per-user/$USER/pengvin-glibc -r <glibc>`
+`nix-store --add-root /nix/var/nix/gcroots/per-user/$USER/pengvin/<id>/glibc -r <glibc>`
 first, which restores the path from `cache.nixos.org` if needed and roots it so
-the next GC keeps it. If that fails the cache no longer has the path — rebuild
-via the recipe above.
+the next GC keeps it — `<id>` is the installed build, `basename $(readlink -f
+~/.local/share/PengVIn/current)` (currently `versions/2aba0df3a036-1a3b6458`).
+Roots are scoped to that build and every other build's roots are deleted on
+each run, because `pengvin install` keeps old versions in `versions/`: a flat
+per-package root set would grow with each update. If the add-root fails the cache
+no longer has the path — rebuild via the recipe above.
 
 The **patched RADV** in `deps/mesa-inst` has the same problem a step further out:
 its RPATHs name ~19 store paths from the devShell (libdrm 2.4.134, expat,
@@ -134,7 +138,11 @@ which is gone" and `setup`/`run` would rebuild mesa from source to recover.
 `scripts/pengvin-gcroot.sh` (run as edeetee on the server, no root) fetches and
 roots every RPATH store path plus the binary's interpreter; re-run it after
 `pengvin setup`, a PengVIn rebuild, or whenever a `--dry-run` mentions a missing
-library. Both sets of roots live in `/nix/var/nix/gcroots/per-user/edeetee/`.
+library. Both sets of roots live in
+`/nix/var/nix/gcroots/per-user/edeetee/pengvin/<build-id>/` — the script and the
+wrapper both prune the directories of older builds, and the legacy flat
+`pengvin-*` roots are removed. A build id is
+`basename $(readlink -f ~/.local/share/PengVIn/current)`.
 
 **Run it through the Nix wrapper** (`/run/current-system/sw/bin/pengvin`),
 not `~/.local/share/PengVIn/current/pengvin`: the raw binary fails with

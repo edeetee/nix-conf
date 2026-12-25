@@ -19,14 +19,20 @@
 # every launch; this script covers the driver's RPATHs as well.
 set -euo pipefail
 
-gcroot=/nix/var/nix/gcroots/per-user/$USER
+gcroot_base=/nix/var/nix/gcroots/per-user/$USER/pengvin
+installed="$HOME/.local/share/PengVIn/current/pengvin"
+# Roots are scoped to the installed build (`versions/<id>`) and every other
+# build's roots are dropped below, so `pengvin install` (which keeps old
+# versions around) cannot make the root set grow without bound.
+version=$(basename "$(readlink -f "$HOME/.local/share/PengVIn/current" 2>/dev/null || echo unknown)")
+gcroot="$gcroot_base/$version"
 patchelf=$(command -v patchelf || ls -d /nix/store/*-patchelf-*/bin/patchelf 2>/dev/null | head -1 || true)
 [ -n "$patchelf" ] || { echo "pengvin-gcroot: patchelf not found (nix shell nixpkgs#patchelf)" >&2; exit 1; }
 mkdir -p "$gcroot"
 
 root_one() { # $1 = /nix/store/....-name[/lib]
   local sp=${1%/lib} root
-  root="$gcroot/pengvin-$(basename "$sp")"
+  root="$gcroot/$(basename "$sp")"
   if nix-store --add-root "$root" -r "$sp" >/dev/null; then
     echo "ok   $(basename "$sp")"
   else
@@ -37,6 +43,7 @@ root_one() { # $1 = /nix/store/....-name[/lib]
 
 failed=0
 
+installed="$HOME/.local/share/PengVIn/current/pengvin"
 installed="$HOME/.local/share/PengVIn/current/pengvin"
 if [ -x "$installed" ]; then
   interp=$("$patchelf" --print-interpreter "$installed")
@@ -55,4 +62,11 @@ if [ -d "$deps" ]; then
   )
 fi
 
-exit "$failed"
+exit_status="$failed"
+
+# Drop the roots of every build that is not the installed one (and the legacy
+# flat `pengvin-*` roots from before this was version-scoped).
+find "$gcroot_base" -mindepth 1 -maxdepth 1 -type d ! -name "$version" -exec rm -rf {} + 2>/dev/null || true
+rm -rf "/nix/var/nix/gcroots/per-user/$USER"/pengvin-* 2>/dev/null || true
+
+exit "$exit_status"

@@ -56,11 +56,19 @@ let
     # if it is gone, and pin it as a GC root so the next nix-gc leaves it alone.
     interp="$(${pkgs.patchelf}/bin/patchelf --print-interpreter "$installed")"
     glibc="''${interp%/lib/*}"
+    # Roots are scoped to the installed build (`versions/<id>`), and roots of
+    # every other build are dropped: `pengvin install` leaves old versions in
+    # place, so a flat per-package root set would grow with every update.
+    version="$(basename "$(readlink -f "$HOME/.local/share/PengVIn/current")")"
+    roots="/nix/var/nix/gcroots/per-user/$USER/pengvin/$version"
+    mkdir -p "$roots"
+    find "/nix/var/nix/gcroots/per-user/$USER/pengvin" -mindepth 1 -maxdepth 1 -type d \
+      ! -name "$version" -exec rm -rf {} + 2>/dev/null || true
     # nix-store by ABSOLUTE store path: Steam launches shortcuts inside the
     # steamrt container, whose PATH is /usr/bin:/bin, so a bare `nix-store`
     # fails with "command not found" and the whole launch aborts before main
     # (libGL.so.1 error earlier was the raw binary; this was the next one).
-    if ! ${pkgs.nix}/bin/nix-store --add-root "/nix/var/nix/gcroots/per-user/$USER/pengvin-glibc" \
+    if ! ${pkgs.nix}/bin/nix-store --add-root "$roots/glibc" \
       -r "$glibc" >/dev/null; then
       if [ -e "$interp" ]; then
         # The path is already there (and normally already a root from an
