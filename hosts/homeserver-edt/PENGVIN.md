@@ -170,7 +170,7 @@ supplies `libvulkan.so.1` (see `pengvin.nix`).
 2. **In-app updates don't work on NixOS** (see Updating above); the launcher's
    Update tab runs `install.sh`, which requires `rustup`. Either ignore it and
    use the manual recipe, or wrap a rustup shim if the updates become frequent.
-3. **KDE entries**: `pengvin install` writes
+3. **KDE/Steam entries**: `pengvin install` writes
    `~/.local/share/applications/pengvin.desktop` and `pengvin-title.desktop`
    with `Exec="~/.local/share/PengVIn/current/pengvin" …` — the raw binary,
    which cannot dlopen libvulkan/wayland without `LD_LIBRARY_PATH`. Those two
@@ -179,6 +179,16 @@ supplies `libvulkan.so.1` (see `pengvin.nix`).
    `pengvin install` recreates them, so re-apply the rewrite (or delete the
    user files and let `pengvin.nix`'s desktop item win: it is the same ID and
    calls the wrapper).
+
+   **Steam shortcut**: `scripts/pengvin-steam-shortcut.sh` rewrites the `Exe`
+   field of the non-Steam shortcut in `~/.local/share/Steam/userdata/*/config/shortcuts.vdf`
+   to the wrapper too (run with Steam closed — it rewrites the vdf on exit; the
+   appid is stored in the file, so grid art stays valid). Even with that, the
+   launch failed in the steamrt container with
+   `/run/current-system/sw/bin/pengvin: line 17: nix-store: command not found`:
+   the container's PATH is `/usr/bin:/bin`, so the wrapper now calls
+   `nix-store` by absolute store path and only aborts if the interpreter is
+   genuinely missing (the path was fine all along).
 4. **Sound**: the title's audio goes through PengVIn's own ALSA/Pulse/PipeWire
    sinks (runtime libs are in `pengvin.nix`); the old LarpXmem PipeWire latency
    tuning in `AUDIO.md` still applies to the system, nothing new was needed to

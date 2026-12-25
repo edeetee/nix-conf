@@ -56,11 +56,21 @@ let
     # if it is gone, and pin it as a GC root so the next nix-gc leaves it alone.
     interp="$(${pkgs.patchelf}/bin/patchelf --print-interpreter "$installed")"
     glibc="''${interp%/lib/*}"
-    if ! nix-store --add-root "/nix/var/nix/gcroots/per-user/$USER/pengvin-glibc" \
+    # nix-store by ABSOLUTE store path: Steam launches shortcuts inside the
+    # steamrt container, whose PATH is /usr/bin:/bin, so a bare `nix-store`
+    # fails with "command not found" and the whole launch aborts before main
+    # (libGL.so.1 error earlier was the raw binary; this was the next one).
+    if ! ${pkgs.nix}/bin/nix-store --add-root "/nix/var/nix/gcroots/per-user/$USER/pengvin-glibc" \
       -r "$glibc" >/dev/null; then
-      echo "pengvin: the binary's ELF interpreter $interp is missing and could not be restored;" >&2
-      echo "pengvin: rebuild and reinstall PengVIn (see PENGVIN.md)." >&2
-      exit 1
+      if [ -e "$interp" ]; then
+        # The path is already there (and normally already a root from an
+        # earlier launch or scripts/pengvin-gcroot.sh): don't block the game.
+        echo "pengvin: warning: could not register a GC root for $glibc; launching anyway" >&2
+      else
+        echo "pengvin: the binary's ELF interpreter $interp is missing and could not be restored;" >&2
+        echo "pengvin: rebuild and reinstall PengVIn (see PENGVIN.md)." >&2
+        exit 1
+      fi
     fi
 
     export LD_LIBRARY_PATH=${lib.makeLibraryPath runtimeLibs}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
