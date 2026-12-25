@@ -65,13 +65,13 @@ in
 
     ".gitconfig" = if gitEmail != null then {
       text =
-        let gitconfigContent = builtins.readFile ./.gitconfig;
+        let gitconfigContent = builtins.readFile ../home/.gitconfig;
         in lib.replaceStrings
           ["email = dev@edt.nz"]
           ["email = ${gitEmail}"]
           gitconfigContent;
     } else {
-      source = ./.gitconfig;
+      source = ../home/.gitconfig;
     };
 
     # home.file.".config/karabiner/karabiner.json" = lib.mkIf (karabinerSource != null) {
@@ -82,9 +82,9 @@ in
     # Runtime state (sessions/, auth.json, models-store.json, npm/, installed
     # extensions) lives in the real ~/.pi/agent dir, never in the repo.
     ".pi/agent/settings.json".source =
-      config.lib.file.mkOutOfStoreSymlink "${nixConfDir}/darwin/pi-agent/settings.json";
+      config.lib.file.mkOutOfStoreSymlink "${nixConfDir}/home/pi-agent/settings.json";
     ".pi/agent/models.json".source =
-      config.lib.file.mkOutOfStoreSymlink "${nixConfDir}/darwin/pi-agent/models.json";
+      config.lib.file.mkOutOfStoreSymlink "${nixConfDir}/home/pi-agent/models.json";
     ".pi/agent/AGENTS.md".source =
       config.lib.file.mkOutOfStoreSymlink "${nixConfDir}/home/pi-agent/AGENTS.md";
     ".pi/agent/extensions/cmux-sidebar.ts".source =
@@ -92,7 +92,7 @@ in
     ".pi/agent/extensions/cmux-messaging.ts".source =
       config.lib.file.mkOutOfStoreSymlink "${nixConfDir}/darwin/pi-agent/extensions/cmux-messaging.ts";
     ".pi/agent/extensions/compact-bash-call.ts".source =
-      config.lib.file.mkOutOfStoreSymlink "${nixConfDir}/darwin/pi-agent/extensions/compact-bash-call.ts";
+      config.lib.file.mkOutOfStoreSymlink "${nixConfDir}/home/pi-agent/extensions/compact-bash-call.ts";
     ".pi/agent/extensions/local-model-gate.ts".source =
       config.lib.file.mkOutOfStoreSymlink "${nixConfDir}/darwin/pi-agent/extensions/local-model-gate.ts";
     ".pi/agent/extensions/budget.ts".source =

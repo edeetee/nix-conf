@@ -1,7 +1,14 @@
 [user]
 	name = Edward Taylor
-	# home.nix will replace this email line
+	# home.nix will replace this email line on the Mac; the server overrides it
+	# in ~/.gitconfig.local (included last, so it wins)
 	email = dev@edt.nz
+
+[include]
+	path = ~/.gitconfig.local
+
+[init]
+	defaultBranch = main
 
 [pull]
 	rebase = true

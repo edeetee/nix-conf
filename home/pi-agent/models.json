@@ -3,7 +3,7 @@
     "deepseek": {
       "baseUrl": "https://api.deepseek.com",
       "api": "openai-completions",
-      "apiKey": "$DEEPSEEK_API_KEY",
+      "apiKey": "!sh -c 'cat /run/secrets/deepseek-api-key 2>/dev/null || printenv DEEPSEEK_API_KEY'",
       "models": [
         {
           "id": "deepseek-flash",
@@ -38,6 +38,27 @@
           }
         }
       }
+    },
+    "local": {
+      "baseUrl": "http://127.0.0.1:8080/v1",
+      "api": "openai-completions",
+      "apiKey": "local",
+      "models": [
+        {
+          "id": "qwen3.6-35b-a3b",
+          "name": "Qwen3.6-35B-A3B (local, 16k)",
+          "contextWindow": 131072,
+          "maxTokens": 4096,
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
     }
   }
 }

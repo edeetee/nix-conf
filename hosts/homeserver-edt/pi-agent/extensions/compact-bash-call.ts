@@ -1,0 +1,1 @@
+../../../../home/pi-agent/extensions/compact-bash-call.ts

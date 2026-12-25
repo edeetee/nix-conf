@@ -92,8 +92,11 @@ directory is passwordless root for `edeetee`.
 *state* under `hosts/homeserver-edt/pi-agent/` is gitignored (`sessions/`,
 `auth.json`, `models-store.json`, `npm/`, `bin/`, `crashes.json`); only the
 config files are tracked (`settings.json`, `models.json`, `AGENTS.md`, and the
-symlinks to `home/pi-agent/`). The one recurring diff is `settings.json`, where pi
-bumps `lastChangelogVersion` after an upgrade — commit or revert that line, do
+symlinks to `home/pi-agent/`). `~/.gitconfig` is the shared `home/.gitconfig`
+(per-host email in `~/.gitconfig.local`, applied by tmpfiles from
+`hosts/homeserver-edt/gitconfig.local`). The one recurring diff is the shared
+`home/pi-agent/settings.json`, where pi bumps `lastChangelogVersion` after an
+upgrade — commit or revert that line, do
 not treat it as permanent noise. If `git status` shows anything else it is
 real work in progress. `nixup`'s pull and `deploy-server.sh` still use
 `--rebase --autostash` as a belt-and-braces, or you can run the switch directly:
