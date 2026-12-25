@@ -10,6 +10,7 @@ Extensions loaded by pi on this machine. The files here are symlinked into
 | `cmux-messaging.ts` | messaging between pi instances running in cmux surfaces |
 | `cmux-sidebar.ts` | cmux workspace title/description/progress from inside pi |
 | `compact-bash-call.ts` | folds long bash tool calls in the transcript |
+| `idle-compact.ts` | compacts context on idle (>20% context after 60 s idle) |
 
 ## budget.ts
 

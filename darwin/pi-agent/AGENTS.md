@@ -1,0 +1,43 @@
+# Global agent instructions (all machines, all working directories)
+
+Source of truth: `darwin/pi-agent/AGENTS.md` in `edeetee/nix-conf`, symlinked to
+`~/.pi/agent/AGENTS.md` on every machine (the server's link is
+`hosts/homeserver-edt/pi-agent/AGENTS.md`). A repository's own `AGENTS.md` adds
+project rules and wins on conflict with anything here.
+
+## Nix: store hits vs. paying for a download
+
+`nix shell nixpkgs#pkg` resolves through the pinned system registry, which is
+the same nixpkgs this system was built from — so anything in the system closure
+is an instant hit, and anything else is a real download (Wine over the LAN took
+15 minutes once). Check before committing to a big one:
+
+```bash
+p=$(nix eval --raw nixpkgs#<pkg>.outPath); [ -e "$p" ] && echo warm || echo MISS
+```
+
+- Prefer `nixsh nixpkgs#<pkg> …` over `nix shell nixpkgs#<pkg> …`: `nixsh` is
+  `nix shell` plus a gc root for every ref it fetches, so the daily `nix-gc`
+  does not delete it and you do not re-download it tomorrow.
+- `keep-outputs = true` (in `modules/common.nix`) already roots the current
+  system's build closure; anything the config itself was built with (xvfb, the
+  compilers, python3, …) is warm.
+- Repeating a `nix shell` for a package that keeps showing up MISS is a hint to
+  put it in the nix-conf (a devShell or `environment.systemPackages`), not to
+  fetch it a fourth time.
+
+## Long-running jobs
+
+Do not poll a long job with `sleep` in separate tool calls. Start it in a
+systemd user unit and block once, or wrap the wait in one call:
+
+```bash
+systemd-run --user --collect --unit=<name> --wait --pipe <cmd>
+# or: timeout 900 bash -c 'until <check>; do sleep 30; done'
+```
+
+## Journals
+
+Scope `journalctl` queries (`-u <unit>`, `--since "-2h"`, `-g <pattern>`). An
+unbounded `journalctl --no-pager | grep` on this host scans a 2 GB journal and
+takes 30–60 s.

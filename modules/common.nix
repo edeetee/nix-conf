@@ -37,6 +37,24 @@ in
     zoxide
     atuin
     postgresql
+    # nixsh — `nix shell` that gc-roots every flake ref it fetches, so the
+    # nightly nix-gc cannot turn tomorrow's call into a re-download. See the
+    # NIX STORE HITS block at the bottom of this file.
+    (writeShellScriptBin "nixsh" ''
+      set -euo pipefail
+      roots="''${XDG_DATA_HOME:-$HOME/.local/share}/nixsh-roots"
+      mkdir -p "$roots"
+      for a in "$@"; do
+        case "$a" in -c|--command|--) break ;; esac
+        case "$a" in -*) continue ;; esac
+        case "$a" in
+          *:*/*|*'#'*)
+            nix build --out-link "$roots/''${a//[^A-Za-z0-9._-]/_}" "$a" >/dev/null 2>&1 || true
+            ;;
+        esac
+      done
+      exec nix shell "$@"
+    '')
   ];
 
   programs.nix-index-database.comma.enable = true;
@@ -194,4 +212,17 @@ in
   };
 
   nixpkgs.config.allowUnfree = true;
+
+  # NIX STORE HITS — `nix shell nixpkgs#pkg` already resolves through the pinned
+  # system registry (= the flake's nixpkgs, so identical store paths), but the
+  # daily nix-gc deletes anything that is not a gc root: the first fetch of a
+  # tool became a re-download the next day (Wine: 15 min, twice).
+  #
+  # keep-outputs roots the *build* closure of the current system (so tools the
+  # config was built with are permanent hits); `nixsh` roots the one-off flake
+  # refs fetched at use time. Nothing to maintain by hand — only what is used.
+  nix.settings = {
+    keep-outputs = true;
+    keep-derivations = true;
+  };
 }

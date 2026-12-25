@@ -17,6 +17,7 @@ result-*
 hosts/homeserver-edt/pi-agent/*
 !hosts/homeserver-edt/pi-agent/settings.json
 !hosts/homeserver-edt/pi-agent/models.json
+!hosts/homeserver-edt/pi-agent/AGENTS.md
 !hosts/homeserver-edt/pi-agent/extensions/
 
 # Python bytecode from local syntax checks

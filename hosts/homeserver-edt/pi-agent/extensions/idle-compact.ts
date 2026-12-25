@@ -1,0 +1,1 @@
+../../../../darwin/pi-agent/extensions/idle-compact.ts

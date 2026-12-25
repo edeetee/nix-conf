@@ -45,9 +45,12 @@ relying on it:
    commits (`flake.local`, the `secrets.yaml` edits) were folded into the repo on
    2026-12-24: `stremio-linux-shell` lives in `hosts/homeserver-edt/packages.nix`
    and the repo's `secrets.yaml` is the server's own encrypted file. `pull.rebase`
-   is still `true` there; never force-update or reset the server's checkout, and
-   never push from the server — commits and pushes belong to the Mac so the two
-   checkouts cannot diverge again.
+   is still `true` there. **Either checkout may commit and push** (changed
+   2026-12-25 — the old "never push from the server, commits belong to the Mac"
+   rule is gone): the server is a normal working copy now that its mutable
+   pi-agent state is gitignored. Never force-update or reset the *other*
+   checkout's branch, and on the server pull with `--rebase --autostash` before
+   pushing, so a stray uncommitted edit rides along instead of aborting the pull.
 2. **New user units are enabled but not started.** `nixos-rebuild switch` does
    not start units that are new for a *user manager that is already running* (it
    only does that on the next login/reboot), and `graphical-session.target` is
@@ -85,12 +88,15 @@ passwordless rule, so the **first** deploy of that module has to go through
 NOPASSWD rule for something that installs a configuration out of a user-writable
 directory is passwordless root for `edeetee`.
 
-**The server's checkout is permanently dirty**, so `git pull --rebase` — and
-therefore `deploy-server.sh`'s own pull step — aborts with "You have unstaged
-changes". `hosts/homeserver-edt/pi-agent/` holds the pi agent's *live* state
-(`settings.json`, `sessions/`, `auth.json`, `bin/`, `npm/`), which is tracked or
-untracked-but-written continuously. Either pull with `--autostash` first, or run
-the switch directly:
+**The server's checkout is clean by design** (since 2026-12-25). The pi agent's
+*state* under `hosts/homeserver-edt/pi-agent/` is gitignored (`sessions/`,
+`auth.json`, `models-store.json`, `npm/`, `bin/`, `crashes.json`); only the
+config files are tracked (`settings.json`, `models.json`, `AGENTS.md`, and the
+symlinks in `extensions/`). The one recurring diff is `settings.json`, where pi
+bumps `lastChangelogVersion` after an upgrade — commit or revert that line, do
+not treat it as permanent noise. If `git status` shows anything else it is
+real work in progress. `nixup`'s pull and `deploy-server.sh` still use
+`--rebase --autostash` as a belt-and-braces, or you can run the switch directly:
 
 ```bash
 ssh homeserver-edt.local 'cd ~/dev/nix-conf && git pull --rebase --autostash'
@@ -304,6 +310,25 @@ Every `pi` an agent starts — a cmux tab, a `bash &` watcher, a nested helper �
 $0.15+ multi-phase). The budget extension caps **one user request**, so a `pi -p` child's
 whole run sits under that cap; a `/budget` set in the parent session is not exported. At
 100% the child is told to finish and report, at 130% it is aborted — leave enough to report.
+
+### 11. Nix store hits vs. paying for a download
+
+`nix shell nixpkgs#pkg` resolves through the pinned system registry — the same
+nixpkgs the system was built from — so anything already in the system closure is
+an instant hit and anything else is a real download (Wine over the LAN took 15
+minutes). Check before committing to a big one:
+
+```bash
+p=$(nix eval --raw nixpkgs#<pkg>.outPath); [ -e "$p" ] && echo warm || echo MISS
+```
+
+Prefer **`nixsh nixpkgs#pkg …`** over `nix shell`: `nixsh` (defined in
+`modules/common.nix`) is `nix shell` plus a gc root for every ref it fetches, so
+the daily `nix-gc` does not delete it and you do not re-download it tomorrow.
+`keep-outputs = true` (also in `modules/common.nix`) roots the current system's
+build closure for you. Cross-repo / global rules of this kind live in
+`darwin/pi-agent/AGENTS.md`, which is symlinked to `~/.pi/agent/AGENTS.md` on
+both the server and the Macs.
 
 ## Repo structure
 ```
