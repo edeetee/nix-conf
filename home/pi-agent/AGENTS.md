@@ -1,9 +1,11 @@
 # Global agent instructions (all machines, all working directories)
 
-Source of truth: `darwin/pi-agent/AGENTS.md` in `edeetee/nix-conf`, symlinked to
-`~/.pi/agent/AGENTS.md` on every machine (the server's link is
-`hosts/homeserver-edt/pi-agent/AGENTS.md`). A repository's own `AGENTS.md` adds
-project rules and wins on conflict with anything here.
+Source of truth: `home/pi-agent/AGENTS.md` in `edeetee/nix-conf`, symlinked to
+`~/.pi/agent/AGENTS.md` on every machine — on the Macs by home-manager
+(`darwin/home.nix`), on the server by the whole-directory symlink
+`~/.pi/agent -> hosts/homeserver-edt/pi-agent` whose `AGENTS.md` is an in-repo
+symlink back here. A repository's own `AGENTS.md` adds project rules and wins on
+conflict with anything here.
 
 ## Nix: store hits vs. paying for a download
 

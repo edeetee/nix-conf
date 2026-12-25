@@ -17,6 +17,7 @@
     ./packages.nix
     ./unified-remote.nix
     ./home.nix
+    ./pi-agent.nix
     ./mac-share.nix
     ./deploy.nix
     ./pengvin.nix

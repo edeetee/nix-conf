@@ -92,7 +92,7 @@ directory is passwordless root for `edeetee`.
 *state* under `hosts/homeserver-edt/pi-agent/` is gitignored (`sessions/`,
 `auth.json`, `models-store.json`, `npm/`, `bin/`, `crashes.json`); only the
 config files are tracked (`settings.json`, `models.json`, `AGENTS.md`, and the
-symlinks in `extensions/`). The one recurring diff is `settings.json`, where pi
+symlinks to `home/pi-agent/`). The one recurring diff is `settings.json`, where pi
 bumps `lastChangelogVersion` after an upgrade — commit or revert that line, do
 not treat it as permanent noise. If `git status` shows anything else it is
 real work in progress. `nixup`'s pull and `deploy-server.sh` still use
@@ -327,8 +327,10 @@ Prefer **`nixsh nixpkgs#pkg …`** over `nix shell`: `nixsh` (defined in
 the daily `nix-gc` does not delete it and you do not re-download it tomorrow.
 `keep-outputs = true` (also in `modules/common.nix`) roots the current system's
 build closure for you. Cross-repo / global rules of this kind live in
-`darwin/pi-agent/AGENTS.md`, which is symlinked to `~/.pi/agent/AGENTS.md` on
-both the server and the Macs.
+`home/pi-agent/AGENTS.md`, which is symlinked to `~/.pi/agent/AGENTS.md` on
+both the server and the Macs (the server's `~/.pi/agent` is a whole-dir symlink
+to `hosts/homeserver-edt/pi-agent`, re-created on every switch by tmpfiles `L+`
+in `hosts/homeserver-edt/pi-agent.nix`).
 
 ## Repo structure
 ```
@@ -346,7 +348,9 @@ hosts/
     mac-share.nix          — the Mac's SMB share as an on-demand cifs automount at /mnt/mac
     unified-remote.nix      — Unified Remote (phone → media keys), plus mpv-mpris
     pengvin.nix            — GTA VI via PengVIn (replaces the old LarpXmem/larp.nix)
-    pi-agent/              — pi coding agent (deepseek models/settings)
+    pi-agent/              — pi coding agent (deepseek models/settings); ~/.pi/agent
+                             is a whole-dir symlink here (tmpfiles L+ in
+                             pi-agent.nix), shared files link to home/pi-agent/
     AUDIO.md               — PipeWire/Wine latency notes; how the audio stack is tuned
     AIRPLAY.md             — AirPlay audio + screen mirroring + now-playing display
     TV-MEDIA.md            — casting to the TV, the phone remote, playing Mac files
@@ -373,6 +377,10 @@ hosts/
   scripts/sink-pi-{switch,image}.sh pass `--dir sink-pi` to the sink container
   recipe (whole repo mounted, built as git+file:///src?dir=sink-pi#...). Builds
   happen on the Mac, never on the Pi. See hosts/sink-pi/README.md.
+
+home/
+  pi-agent/AGENTS.md       — global (user-level ~/.pi/agent) agent rules shared by the
+                             server and the Macs; extensions/*.ts are the ones both use
 
 modules/
   common.nix               — shared config (shell, packages, aliases) for all machines

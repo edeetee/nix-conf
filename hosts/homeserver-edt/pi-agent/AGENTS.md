@@ -1,1 +1,1 @@
-../../../darwin/pi-agent/AGENTS.md
+../../../home/pi-agent/AGENTS.md

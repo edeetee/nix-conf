@@ -4,6 +4,10 @@ Extensions loaded by pi on this machine. The files here are symlinked into
 `~/.pi/agent/extensions/` by `darwin/home.nix` (`mkOutOfStoreSymlink`, so edits apply live);
 `cmux-session.ts` is generated there by `cmux hooks pi install` and is not managed here.
 
+`budget.ts` and `idle-compact.ts` are shared with the server and live in
+`home/pi-agent/extensions/`; the Mac links them from there and
+`hosts/homeserver-edt/pi-agent/extensions/` does the same.
+
 | file | what it does |
 | --- | --- |
 | `budget.ts` | spend cap per user request, with in-context budget feedback (this document) |
