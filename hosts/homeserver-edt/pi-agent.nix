@@ -18,6 +18,7 @@
   # was an empty real directory on the server and is now shared like the rest.
   systemd.tmpfiles.rules = [
     "L+ /home/edeetee/.pi/agent - - - - /home/edeetee/dev/nix-conf/hosts/homeserver-edt/pi-agent"
+    "L+ /home/edeetee/.pi/web-search.json - - - - /home/edeetee/dev/nix-conf/home/pi-agent/web-search.json"
     "L+ /home/edeetee/.config/ghostty - - - - /home/edeetee/dev/nix-conf/.config/ghostty"
     "L+ /home/edeetee/.config/jj - - - - /home/edeetee/dev/nix-conf/.config/jj"
     "L+ /home/edeetee/.config/jjui - - - - /home/edeetee/dev/nix-conf/.config/jjui"

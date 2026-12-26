@@ -87,6 +87,8 @@ in
       config.lib.file.mkOutOfStoreSymlink "${nixConfDir}/home/pi-agent/models.json";
     ".pi/agent/AGENTS.md".source =
       config.lib.file.mkOutOfStoreSymlink "${nixConfDir}/home/pi-agent/AGENTS.md";
+    ".pi/web-search.json".source =
+      config.lib.file.mkOutOfStoreSymlink "${nixConfDir}/home/pi-agent/web-search.json";
     ".pi/agent/extensions/cmux-sidebar.ts".source =
       config.lib.file.mkOutOfStoreSymlink "${nixConfDir}/darwin/pi-agent/extensions/cmux-sidebar.ts";
     ".pi/agent/extensions/cmux-messaging.ts".source =
