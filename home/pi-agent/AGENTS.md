@@ -50,3 +50,17 @@ systemd-run --user --collect --unit=<name> --wait --pipe <cmd>
 Scope `journalctl` queries (`-u <unit>`, `--since "-2h"`, `-g <pattern>`). An
 unbounded `journalctl --no-pager | grep` on this host scans a 2 GB journal and
 takes 30–60 s.
+
+## Sharing URLs / links
+
+Always give links using the machine's **Tailscale MagicDNS name**
+(`<hostname>.<tailnet>.ts.net`) rather than `.local`, `localhost`, or a LAN IP,
+so the URL works both on the LAN and remotely over Tailscale. Find the current
+machine's Tailscale name with:
+
+```bash
+tailscale status --json | jq -r '.Self.DNSName'
+```
+
+(Strip the trailing dot and append the service port, e.g.
+`http://homeserver-edt.tailb2aa4b.ts.net:8090/`.)
