@@ -39,6 +39,16 @@ let
     everyBotRules = ''
       Keep shell command output small: use head/tail or summaries, or write long
       output to a file and read selected lines. Do not paste large outputs back.
+      Be conservative with memory and CPU. Every bot shares one 2 GB cgroup with
+      this server and all other bots, so one heavy child process stalls the whole
+      app for everyone. Do NOT run builds or installs: no nix build, nixos-rebuild,
+      nixos-deploy, nix flake check, npm/pip/cargo install, no compilers (rustc,
+      cargo, gcc), no bundling, no big test suites, no archive unpacking, no
+      Chromium. Use the config that is already deployed and read files, grep and
+      small scripts instead; if something genuinely has to be built, stop and ask
+      the human. Run at most one non-trivial command at a time, keep commands
+      short (wrap them in timeout) and never leave a command running in the
+      background.
     '';
     context = {
       autoCompact = true;
@@ -177,6 +187,9 @@ in
       WorkingDirectory = installDir;
       ExecStartPre = "${steamGuard}";
       ExecStart = "${startScript}";
+      # Hand the unit's cgroup subtree to the server process so OpenMausBot can
+      # use its own cap ladder (per-engine sub-cgroups) instead of only watching.
+      Delegate = true;
       # Belt-and-braces: only loopback + the DeepSeek API need egress; no
       # MausBot domains are allowlisted.
       Restart = "on-failure";
