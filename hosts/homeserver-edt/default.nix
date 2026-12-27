@@ -22,6 +22,7 @@
     ./deploy.nix
     ./pengvin.nix
     ./mausbot.nix
+    ./goose.nix
     ./property-search.nix
     ../../modules/nixos/steam.nix
     ../../modules/nixos/kodi.nix
