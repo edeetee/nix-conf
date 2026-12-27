@@ -168,9 +168,12 @@ in
       Restart = "on-failure";
       RestartSec = 10;
 
-      # Thin profile: an idle server is ~300 MB; a game always wins the box.
-      MemoryHigh = "512M";
-      MemoryMax = "1G";
+      # Idle server ~240 MB, but a running turn peaks ~1.2 GB (engine ~600 MB
+      # + tab processes ~400 MB). MemoryHigh=512M made the kernel throttle the
+      # main thread in __mem_cgroup_handle_over_high and turns failed with
+      # "unknown"; these caps fit a working turn and still bound it.
+      MemoryHigh = "1536M";
+      MemoryMax = "2G";
       MemorySwapMax = "0";
       CPUWeight = 20;
       IOWeight = 20;
