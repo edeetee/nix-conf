@@ -21,6 +21,7 @@
     ./mac-share.nix
     ./deploy.nix
     ./pengvin.nix
+    ./mausbot.nix
     ../../modules/nixos/steam.nix
     ../../modules/nixos/kodi.nix
     ../../modules/nixos/samba.nix

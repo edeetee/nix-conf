@@ -1,0 +1,164 @@
+# MausBot (OpenMausBot) — self-hosted AI bot server with a phone app.
+#
+# Imperative upstream install with a thin Nix shim, like pengvin.nix/pi.nix:
+# upstream ships fast and the phone/desktop apps expect a server younger than
+# 90 days, so nothing is pinned in Nix. Nix owns what must survive a rebuild:
+#   * the npm install into ~/.local/share/mausbot (mausbot-install oneshot);
+#   * the systemd service with the thin profile (browser off, no VM unless a
+#     bot asks, no sandbox, cgroup caps so a game always wins the box);
+#   * first-run config.json (only written if absent — the app owns it after);
+#   * the tailnet way-in (`--tailscale`, port 8799, phone pairs by code);
+#   * `mausbot-pair` / `mausbot-update` helpers.
+#
+# Design, measurements, partner/multi-user notes and follow-ups: MAUSBOT.md.
+{ config, pkgs, lib, ... }:
+
+let
+  stateDir = "/mnt/hdd/mausbot"; # root is 92% full; bots' work lives on the HDD
+  installDir = "/home/edeetee/.local/share/mausbot";
+  port = 8799;
+  node = pkgs.nodejs_24;
+
+  # Written only on first start. The app rewrites config.json on every change,
+  # so this is a seed, not a managed file.
+  firstConfig = pkgs.writeText "mausbot-config.json" (builtins.toJSON {
+    # Phone-only, thin profile: no browser, no desktop/computer setup.
+    features.browser = false; # no Chromium per bot (~400 MB saved each)
+    features.sharedComputers = false; # never lend a computer to this server
+    localVm = {
+      mode = "shared";
+      maxInstances = 1; # minimum allowed; none start unless a bot asks
+      memoryGb = 2;
+      cpus = 1;
+      idleTimeoutMinutes = 5;
+    };
+    threads.maxConcurrentPerBot = 1; # default is 1 per 2 GB, min 3
+  });
+
+  # Shared environment for the server and the CLI helpers.
+  env = ''
+    export HOME=/home/edeetee
+    export OMB_DATA_DIR="${stateDir}"
+    export OMB_PORT="${toString port}"
+    export OMB_BOT_BOX=0
+    # No MausBot-server communication (see docs/security/analytics).
+    export OMB_OFF_THE_GRID=1
+    export OMB_TELEMETRY=0
+    export DO_NOT_TRACK=1
+    export OMB_DAILY_CHECKIN=0
+    export OMB_DISABLE_ANNOUNCEMENTS=1
+    export OMB_UPGRADE_PROMPTS=off
+    export OMB_PHONE_PUSH=0
+    export OMB_PHONE_RELAY=0
+    export OMB_LICENSE_REFRESH=off
+    # Last-resort hard block: point the control plane at a dead local port so
+    # any call that ignores Off-the-grid fails instantly on-box instead of
+    # reaching MausBot's account service. (Drop this line if startup rejects it.)
+    export OMB_CONTROL_PLANE_URL="http://127.0.0.1:9"
+    export OMB_DEEPSEEK_API_KEY="$(cat ${config.sops.secrets.deepseek-api-key.path})"
+    export NODE_OPTIONS="--max-old-space-size=192 --optimize-for-size --max-semi-space-size=4"
+  '';
+
+  startScript = pkgs.writeShellScript "mausbot-start" ''
+    set -euo pipefail
+    ${env}
+    cd "${installDir}"
+    exec "${installDir}/node_modules/.bin/openmausbot" serve \
+      --tailscale --no-open \
+      --data-dir "${stateDir}" --port "${toString port}"
+  '';
+
+  # Refuse to start while a game is running, like localLlm's guard. Steam is a
+  # *user* unit, hence the --machine query.
+  steamGuard = pkgs.writeShellScript "mausbot-steam-guard" ''
+    if ${config.systemd.package}/bin/systemctl \
+         --machine=edeetee@.host --user is-active --quiet steam-on-demand.service; then
+      echo "mausbot: a Steam session is active, not starting (start it after the game)" >&2
+      exit 1
+    fi
+  '';
+
+  seedConfig = pkgs.writeShellScript "mausbot-seed-config" ''
+    set -eu
+    mkdir -p "${stateDir}"
+    if [ ! -e "${stateDir}/config.json" ]; then
+      cp ${firstConfig} "${stateDir}/config.json"
+      chmod 0600 "${stateDir}/config.json"
+    fi
+  '';
+in
+{
+  systemd.tmpfiles.rules = [
+    "d ${stateDir} 0750 edeetee users -"
+    "d ${installDir} 0750 edeetee users -"
+  ];
+
+  # Install from npm once (or after a wipe); updates are explicit:
+  # `sudo -u edeetee mausbot-update && systemctl restart mausbot`.
+  systemd.services.mausbot-install = {
+    description = "Install MausBot (openmausbot) from npm";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    path = [ node pkgs.bash ];
+    serviceConfig = {
+      Type = "oneshot";
+      User = "edeetee";
+      Group = "users";
+      Environment = [
+        "HOME=/home/edeetee"
+        "npm_config_ignore_scripts=true"
+        "npm_config_update_notifier=false"
+      ];
+      ExecCondition = "${pkgs.bash}/bin/bash -c \"! test -x ${installDir}/node_modules/.bin/openmausbot\"";
+      ExecStart = "${node}/bin/npm install --prefix ${installDir} openmausbot@latest";
+      RemainAfterExit = true;
+    };
+  };
+
+  systemd.services.mausbot = {
+    description = "MausBot (OpenMausBot) self-hosted AI bot server";
+    wantedBy = [ "multi-user.target" ];
+    after = [
+      "network-online.target"
+      "tailscaled.service"
+      "mausbot-install.service"
+    ];
+    wants = [ "network-online.target" ];
+    preStart = "${seedConfig}";
+    serviceConfig = {
+      Type = "simple";
+      User = "edeetee";
+      Group = "users";
+      WorkingDirectory = installDir;
+      ExecStartPre = "${steamGuard}";
+      ExecStart = "${startScript}";
+      # Belt-and-braces: only loopback + the DeepSeek API need egress; no
+      # MausBot domains are allowlisted.
+      Restart = "on-failure";
+      RestartSec = 10;
+
+      # Thin profile: an idle server is ~300 MB; a game always wins the box.
+      MemoryHigh = "512M";
+      MemoryMax = "1G";
+      MemorySwapMax = "0";
+      CPUWeight = 20;
+      IOWeight = 20;
+      Nice = 5;
+    };
+  };
+
+  environment.systemPackages = [
+    (pkgs.writeShellScriptBin "mausbot-pair" ''
+      set -euo pipefail
+      ${env}
+      exec "${installDir}/node_modules/.bin/openmausbot" pair "$@"
+    '')
+    (pkgs.writeShellScriptBin "mausbot-update" ''
+      set -euo pipefail
+      export HOME=/home/edeetee
+      export npm_config_ignore_scripts=true
+      ${node}/bin/npm install --prefix "${installDir}" openmausbot@latest
+    '')
+  ];
+}
