@@ -35,7 +35,7 @@ if (!cmd || cmd === "help" || cmd === "--help") {
   process.exit(0);
 } else if (cmd === "status") {
   const convs = Object.entries(state.conversations || {}).filter(([, c]) => c && c.spent > 0 || c.updated);
-  console.log(`cap: $${cap.toFixed(2)} per prompt   proxy: http://127.0.0.1:8798`);
+  console.log(`cap: $${cap.toFixed(4)} per prompt   proxy: http://127.0.0.1:8798`);
   if (!convs.length) {
     console.log("no conversations yet");
     process.exit(0);
@@ -45,7 +45,7 @@ if (!cmd || cmd === "help" || cmd === "--help") {
     const left = Math.max(0, cap - spent);
     const when = c.updated ? new Date(c.updated).toISOString().replace("T", " ").slice(0, 19) : "-";
     console.log(
-      `${id}  spent $${spent.toFixed(5)} / $${cap.toFixed(2)}  left $${left.toFixed(4)}  ${when}  ${c.label || ""}`
+      `${id}  spent $${spent.toFixed(5)} / $${cap.toFixed(4)}  left $${left.toFixed(4)}  ${when}  ${c.label || ""}`
     );
   }
 } else if (cmd === "cap") {
@@ -56,7 +56,7 @@ if (!cmd || cmd === "help" || cmd === "--help") {
   }
   state.defaultCap = v;
   save(state);
-  console.log(`cap set to $${v.toFixed(2)} per prompt`);
+  console.log(`cap set to $${v.toFixed(4)} per prompt`);
 } else if (cmd === "reset") {
   const which = args[0] || "all";
   if (which === "all") {

@@ -147,7 +147,7 @@ const server = http.createServer((req, res) => {
 
     if (cap > 0 && spent >= cap) {
       saveState(state);
-      const text = `Budget reached ($${spent.toFixed(4)} of $${cap.toFixed(2)} for this prompt). Stopping here — ask me to continue (new prompt) or raise the cap with \`budget cap <usd>\`.`;
+      const text = `Budget reached ($${spent.toFixed(4)} of $${cap.toFixed(4)} for this prompt). Stopping here — ask me to continue (new prompt) or raise the cap with \`budget cap <usd>\`.`;
       const out = syntheticReply(body, text);
       res.writeHead(200, {
         "content-type": body.stream ? "text/event-stream" : "application/json",
@@ -162,7 +162,7 @@ const server = http.createServer((req, res) => {
     if (cap > 0 && Array.isArray(body.messages)) {
       const remaining = Math.max(0, cap - spent);
       const note =
-        `[budget] This prompt has spent $${spent.toFixed(4)} of $${cap.toFixed(2)}; ` +
+        `[budget] This prompt has spent $${spent.toFixed(4)} of $${cap.toFixed(4)}; ` +
         `$${remaining.toFixed(4)} remaining. When remaining is low, stop calling tools and report what is done and what remains.`;
       body.messages.push({ role: "user", content: note });
     }
