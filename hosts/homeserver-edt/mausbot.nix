@@ -52,6 +52,12 @@ let
     export OMB_PHONE_PUSH=0
     export OMB_PHONE_RELAY=0
     export OMB_LICENSE_REFRESH=off
+    # Local-only sign-in codes: Mailpit catches them on 127.0.0.1:1025; no mail
+    # leaves the box. Read them with `mausbot-codes`.
+    export OMB_SIGNIN_SMTP_URL="smtp://127.0.0.1:1025"
+    export OMB_SIGNIN_SMTP_FROM="mausbot@homeserver-edt.local"
+    export OMB_SIGNIN_EMAILS="edeetee@homeserver-edt.local"
+    export OMB_SIGNIN_MEMBER_EMAILS="greta@homeserver-edt.local"
     # Last-resort hard block: point the control plane at a dead local port so
     # any call that ignores Off-the-grid fails instantly on-box instead of
     # reaching MausBot's account service. (Drop this line if startup rejects it.)
@@ -90,6 +96,7 @@ in
 {
   systemd.tmpfiles.rules = [
     "d ${stateDir} 0750 edeetee users -"
+    "d ${stateDir}/mail 0750 edeetee users -"
     "d ${installDir} 0750 edeetee users -"
   ];
 
@@ -116,6 +123,25 @@ in
     };
   };
 
+  # Local SMTP sink so sign-in codes for People invites (e.g. Greta) never
+  # touch an external mail service. Web UI on 127.0.0.1:8025 only; read codes
+  # from the phone with `mausbot-codes`.
+  systemd.services.mailpit = {
+    description = "Mailpit local SMTP catcher for MausBot sign-in codes";
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig = {
+      Type = "simple";
+      User = "edeetee";
+      Group = "users";
+      ExecStart = ''${pkgs.mailpit}/bin/mailpit --smtp 127.0.0.1:1025 --listen 127.0.0.1:8025 --database ${stateDir}/mail/mailpit.db'';
+      Restart = "on-failure";
+      RestartSec = 5;
+      MemoryMax = "128M";
+      CPUWeight = 20;
+      Nice = 10;
+    };
+  };
+
   systemd.services.mausbot = {
     description = "MausBot (OpenMausBot) self-hosted AI bot server";
     wantedBy = [ "multi-user.target" ];
@@ -123,8 +149,12 @@ in
       "network-online.target"
       "tailscaled.service"
       "mausbot-install.service"
+      "mailpit.service"
     ];
-    wants = [ "network-online.target" ];
+    wants = [
+      "network-online.target"
+      "mailpit.service"
+    ];
     preStart = "${seedConfig}";
     serviceConfig = {
       Type = "simple";
@@ -153,6 +183,15 @@ in
       set -euo pipefail
       ${env}
       exec "${installDir}/node_modules/.bin/openmausbot" pair "$@"
+    '')
+    (pkgs.writeShellScriptBin "mausbot-codes" ''
+      set -euo pipefail
+      ids="$(${pkgs.curl}/bin/curl -s 'http://127.0.0.1:8025/api/v1/messages?limit=5' \
+        | ${pkgs.jq}/bin/jq -r '.messages[].ID')"
+      for id in $ids; do
+        ${pkgs.curl}/bin/curl -s "http://127.0.0.1:8025/api/v1/message/$id" \
+          | ${pkgs.jq}/bin/jq -r '"--- \(.Subject)\n\(.Text)"'
+      done
     '')
     (pkgs.writeShellScriptBin "mausbot-update" ''
       set -euo pipefail

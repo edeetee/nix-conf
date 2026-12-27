@@ -41,6 +41,21 @@ relay. Email invites use MausBot's mail service unless you set
 The only outbound traffic left is the DeepSeek API. Update checks still come
 from GitHub (no content goes out; set `OMB_UPDATE_CHANNEL` only if needed).
 
+## Local fake email (people invites / sign-in codes)
+
+Mailpit listens on `127.0.0.1:1025` (SMTP) and `127.0.0.1:8025` (web UI);
+every code is caught locally in `/mnt/hdd/mausbot/mail/mailpit.db`. No external
+mail service is involved. Allowed addresses live in `mausbot.nix`:
+`edeetee@homeserver-edt.local` (Admin), `greta@homeserver-edt.local` (User).
+
+1. Settings → People → type `greta@homeserver-edt.local`, role **User**, Invite,
+   copy the link.
+2. Read the sign-in code from the phone: `sudo -u edeetee mausbot-codes` (or
+   tunnel the UI: `ssh -L 8025:127.0.0.1:8025 homeserver-edt.local`).
+3. Send Greta the link + code; she opens it on her Tailscale-enrolled phone.
+
+Change an address by editing the two `OMB_SIGNIN_*` lines in `mausbot.nix`.
+
 ## Phone-only setup (no desktop app / no computers)
 
 Nothing in the service needs a desktop session: `--no-open` is headless, there
