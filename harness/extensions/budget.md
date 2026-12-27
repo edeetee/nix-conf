@@ -22,6 +22,6 @@ per-key limits) so every harness is covered; and for MausBot,
 - pi: `home/pi-agent/extensions/budget.ts`
 - MausBot: `config.json` `usageCaps.*` (values set per server, not in the nix
   seed yet), `maxTurnToolCalls`
-- goose: `harness/goose/plugins/budget` (hook plugin, 40 tool calls per prompt
-  via `PreToolUse` + reset on `UserPromptSubmit`; in-context denial reason) and
-  `GOOSE_MAX_TURNS=50`
+- goose: `harness/goose/plugins/budget` (hook plugin): per-prompt USD cap from goose's
+  own estimated cost (`sessions.db` accumulated_cost delta, baseline reset on
+  `UserPromptSubmit`) + 100-call fallback, in-context denial reason; `GOOSE_MAX_TURNS=50`

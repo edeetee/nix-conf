@@ -39,7 +39,8 @@ in
       # auto is required for `goose run` / MausBot to spawn goose.
       export GOOSE_MODE="auto"
       # budget plugin: tool calls allowed per user prompt (spend proxy)
-      export GOOSE_BUDGET_TOOL_CALLS="40"
+      export GOOSE_BUDGET_USD="0.05"
+      export GOOSE_BUDGET_TOOL_CALLS="100"
       # idle-compact: goose has no idle timer in hooks; compact earlier instead
       # (0.8 default -> 0.2 mirrors pi's idle-compact 20% threshold)
       export GOOSE_AUTO_COMPACT_THRESHOLD="0.2"
