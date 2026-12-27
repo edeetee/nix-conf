@@ -13,6 +13,7 @@
     ./networking.nix
     ./desktop.nix
     ./services.nix
+    ./server-home.nix
     ./llm.nix
     ./packages.nix
     ./unified-remote.nix

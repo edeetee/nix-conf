@@ -26,6 +26,26 @@ never help. This bullet claimed the opposite until 2026-12-13.
 - AirPlay (audio + screen mirroring): see `hosts/homeserver-edt/AIRPLAY.md`
 - Rebuild the fast way: **`nixup`** (see below)
 
+### Server home page (port 80) — give new web services an icon and context
+
+The portal at **http://homeserver-edt.tailb2aa4b.ts.net/** (nginx → `server-home`,
+`hosts/homeserver-edt/server-home.nix`) auto-discovers every listening TCP port
+that answers HTTP, so a new service shows up without touching config. To add
+a name, emoji/icon, one-line description, group, path or URL override, use
+the CLI (it edits `hosts/homeserver-edt/server-home/catalog.json`, which the
+page reads live — no rebuild needed):
+
+```bash
+server-home-set --port 8090 --name "Property Search" --icon 🏠 \
+  --description "Private Trade Me house-hunting map" --group Apps
+server-home-set --port 8080 --hidden     # hide an API/noise port
+server-home-set --list                   # what is catalogued
+```
+
+`--path /web` sets the page opened inside the service; `--url` overrides the
+link (the only way to link a loopback-only service). Commit the catalog change
+with the service that introduced it. Details: `hosts/homeserver-edt/server-home/README.md`.
+
 ### Deploying: `nixup` and `nixrs`
 
 Defined as shell aliases **on the server only** (`hosts/homeserver-edt/packages.nix`),

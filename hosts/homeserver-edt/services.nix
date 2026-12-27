@@ -1,5 +1,5 @@
 # Services for homeserver-edt
-# Cockpit, Transmission, Homepage dashboard, nginx reverse proxy
+# Cockpit, Transmission, nginx reverse proxy (server home page lives in server-home.nix)
 #
 # Jellyfin used to live here too; it was retired with the whole TV client stack
 # in favour of Kodi reading /mnt/hdd directly (plans/kodi-tv.md).
@@ -95,71 +95,7 @@ in
     "d /mnt/hdd/media/library/shows 0775 edeetee users -"
   ];
 
-  services.homepage-dashboard = {
-    enable = true;
-    listenPort = 8082;
-    openFirewall = true;
-    services = [
-      {
-        "System" = [
-          {
-            "Cockpit" = {
-              icon = "cockpit.svg";
-              href = "http://${host}:9090";
-              description = "Server management";
-            };
-          }
-        ];
-      }
-      {
-        "Downloads" = [
-          {
-            "Transmission" = {
-              icon = "transmission.svg";
-              href = "http://${host}:9091";
-              description = "Torrent client";
-              widget = {
-                type = "transmission";
-                url = "http://127.0.0.1:9091";
-              };
-            };
-          }
-        ];
-      }
-    ];
-    widgets = [
-      {
-        resources = {
-          cpu = true;
-          memory = true;
-          disk = "/";
-        };
-      }
-      {
-        datetime = {
-          locale = "en-NZ";
-        };
-      }
-    ];
-    bookmarks = [
-      {
-        "System" = [
-          {
-            "Cockpit" = [{ abbr = "CP"; href = "http://${host}:9090"; }];
-          }
-        ];
-      }
-      {
-        "Downloads" = [
-          {
-            "Transmission" = [{ abbr = "TR"; href = "http://${host}:9091"; }];
-          }
-        ];
-      }
-    ];
-  };
-
-  # Reverse proxy homepage on port 80
+  # Reverse proxy the server home page on port 80 -> server-home (server-home.nix)
   services.nginx = {
     enable = true;
     virtualHosts."_" = {

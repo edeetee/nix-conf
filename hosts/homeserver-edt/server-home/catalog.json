@@ -1,0 +1,48 @@
+{
+  "$comment": "Metadata overlay for the server home page (port 80). Keyed by TCP port. Icons are emoji or image URLs. Edit with server-home-set, or see README.md for the schema.",
+  "services": {
+    "8025": {
+      "name": "Mailpit",
+      "icon": "✉️",
+      "description": "Local mail catcher for MausBot sign-in codes",
+      "group": "System"
+    },
+    "8090": {
+      "name": "Property Search",
+      "icon": "🏠",
+      "description": "Private Trade Me house-hunting map",
+      "group": "Apps"
+    },
+    "8123": {
+      "name": "Rental Shortlist",
+      "icon": "🗺️",
+      "description": "Trade Me rental shortlist map",
+      "group": "Apps"
+    },
+    "8799": {
+      "name": "MausBot",
+      "icon": "🤖",
+      "description": "AI assistant, bots and automations",
+      "group": "Apps"
+    },
+    "9090": {
+      "name": "Cockpit",
+      "icon": "🖥️",
+      "description": "Server management and logs",
+      "group": "System"
+    },
+    "9091": {
+      "name": "Transmission",
+      "icon": "⬇️",
+      "description": "Torrent client",
+      "group": "Downloads"
+    },
+    "9510": {
+      "name": "Unified Remote",
+      "icon": "🎮",
+      "description": "Phone remote for Kodi and media playback (web manager)",
+      "group": "Media",
+      "path": "/web"
+    }
+  }
+}

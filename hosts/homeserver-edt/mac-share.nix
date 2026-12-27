@@ -24,7 +24,7 @@
 # Mac's home is readable by every local account, including `~/.ssh` and the sops
 # age key at `~/Library/Application Support/sops/age/keys.txt` (which decrypts
 # every secret in `secrets.yaml`). Services on this box that are network-facing
-# — jellyfin, nginx, homepage-dashboard, transmission (whose RPC is
+# — jellyfin, nginx, server-home, transmission (whose RPC is
 # unauthenticated and bound to 0.0.0.0), samba-wsdd — can therefore read those
 # if they are ever compromised. Narrow this by mounting a subtree instead (the
 # `subpath` field below): `fileMode`/`dirMode` of 0600/0700 make it owner-only

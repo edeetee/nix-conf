@@ -64,3 +64,20 @@ tailscale status --json | jq -r '.Self.DNSName'
 
 (Strip the trailing dot and append the service port, e.g.
 `http://homeserver-edt.tailb2aa4b.ts.net:8090/`.)
+
+## Server home page — add icons and context for web services
+
+The homeserver home page (port 80) auto-discovers listening ports that answer
+HTTP. Whenever you add or expose a web service on homeserver-edt, give it a
+name, icon and one-line context so the card is useful:
+
+```bash
+server-home-set --port <port> --name "<Name>" --icon <emoji> \
+  --description "<what it is>" --group <Apps|System|Media|Downloads>
+```
+
+`--path /web` sets the page opened inside the service; `--url` overrides the
+link; `--hidden` hides an API/noise port; `--list` shows entries. This edits
+`hosts/homeserver-edt/server-home/catalog.json` in nix-conf (read live by the
+page; commit it with the service change). Do not hand-edit the JSON if the
+CLI can make the change.
