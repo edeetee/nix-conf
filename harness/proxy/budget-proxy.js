@@ -20,13 +20,21 @@ const crypto = require("crypto");
 
 const PORT = parseInt(process.env.BUDGET_PROXY_PORT || "8798", 10);
 const UPSTREAM = process.env.BUDGET_PROXY_UPSTREAM || "https://api.deepseek.com";
-const STATE_DIR = path.join(os.homedir(), ".local", "state", "budget-proxy");
+const STATE_DIR = process.env.BUDGET_PROXY_STATE_DIR || path.join(os.homedir(), ".local", "state", "budget-proxy");
 const STATE_FILE = path.join(STATE_DIR, "state.json");
 const DEFAULT_CAP = parseFloat(process.env.BUDGET_PROXY_DEFAULT_USD || "0.05");
 // DeepSeek deepseek-chat list prices, USD per 1M tokens (override via env).
 const PRICE_HIT = parseFloat(process.env.BUDGET_PRICE_INPUT_HIT || "0.07");
 const PRICE_MISS = parseFloat(process.env.BUDGET_PRICE_INPUT_MISS || "0.27");
 const PRICE_OUT = parseFloat(process.env.BUDGET_PRICE_OUTPUT || "1.10");
+// Transparent ("secret") compaction: when the forwarded conversation grows past
+// COMPACT_AT tokens, the proxy folds older messages into a summary it keeps in
+// the request, keeping the most recent KEEP_TAIL tokens verbatim. Incremental:
+// the summary is refreshed only once COMPACT_INC more tokens need folding in.
+// 0 disables compaction.
+const COMPACT_AT = parseFloat(process.env.BUDGET_PROXY_COMPACT_AT_TOKENS || "24000");
+const KEEP_TAIL = parseFloat(process.env.BUDGET_PROXY_KEEP_TOKENS || "8000");
+const COMPACT_INC = parseFloat(process.env.BUDGET_PROXY_COMPACT_INCREMENT_TOKENS || "6000");
 
 fs.mkdirSync(STATE_DIR, { recursive: true });
 
@@ -75,6 +83,73 @@ function costOf(usage, promptText, outputText) {
   return (miss * PRICE_MISS + hit * PRICE_HIT + out * PRICE_OUT) / 1e6;
 }
 
+function estToken(m) {
+  if (!m) return 0;
+  let s = typeof m.content === "string" ? m.content : JSON.stringify(m.content || "");
+  if (m.tool_calls) s += JSON.stringify(m.tool_calls);
+  return Math.ceil(s.length / 4) + 4;
+}
+function estTokens(msgs) {
+  return (msgs || []).reduce((a, m) => a + estToken(m), 0);
+}
+function msgHash(m) {
+  return crypto
+    .createHash("sha1")
+    .update(JSON.stringify({ r: m && m.role, c: m && m.content, t: m && m.tool_calls, id: m && m.tool_call_id }))
+    .digest("hex")
+    .slice(0, 12);
+}
+function renderMsg(m) {
+  let s = `[${m.role}] `;
+  if (typeof m.content === "string") s += m.content;
+  else if (m.content) s += JSON.stringify(m.content);
+  if (m.tool_calls) s += " tool_calls=" + JSON.stringify(m.tool_calls);
+  if (m.name) s += ` (name=${m.name})`;
+  if (s.length > 3000) s = s.slice(0, 3000) + " …[truncated]";
+  return s;
+}
+function chooseSplit(msgs) {
+  let acc = 0;
+  for (let i = msgs.length - 1; i >= 1; i--) {
+    acc += estToken(msgs[i]);
+    if (acc >= KEEP_TAIL) {
+      // boundary must be a user message so tool_calls/tool groups stay intact
+      for (let j = i; j >= 1; j--) {
+        if (msgs[j].role === "user") return j;
+      }
+      return msgs.length;
+    }
+  }
+  return msgs.length;
+}
+async function summarize(authHeader, model, prompt) {
+  const url = UPSTREAM + "/chat/completions";
+  const r = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: authHeader || "" },
+    body: JSON.stringify({
+      model: model || "deepseek-chat",
+      stream: false,
+      temperature: 0.2,
+      max_tokens: 1200,
+      messages: [
+        {
+          role: "system",
+          content:
+            "You compact conversation history for an AI coding agent. Preserve facts, file paths, decisions, commands run, errors, pending tasks and tool outcomes. Be concise but keep everything needed to continue the work.",
+        },
+        { role: "user", content: prompt },
+      ],
+    }),
+    signal: AbortSignal.timeout(45000),
+  });
+  if (!r.ok) throw new Error(`upstream ${r.status} ${await r.text().catch(() => "")}`.slice(0, 200));
+  const j = await r.json();
+  const text = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "";
+  const cost = costOf(j.usage, prompt, text);
+  return { text: text.trim(), cost };
+}
+
 function syntheticReply(reqBody, text) {
   const model = reqBody.model || "deepseek-chat";
   const created = Math.floor(Date.now() / 1000);
@@ -120,7 +195,7 @@ const server = http.createServer((req, res) => {
   }
   let raw = "";
   req.on("data", (c) => (raw += c));
-  req.on("end", () => {
+  req.on("end", async () => {
     let body;
     try {
       body = JSON.parse(raw);
@@ -157,12 +232,72 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    // Transparent compaction of old history (kept out of the harness's view).
+    let extraCost = 0;
+    if (COMPACT_AT > 0 && Array.isArray(body.messages) && body.messages.length > 2) {
+      const orig = body.messages;
+      const split = chooseSplit(orig);
+      let c = conv.compaction;
+      if (c && (c.covered < 1 || c.covered >= orig.length || msgHash(orig[c.covered - 1]) !== c.hash)) {
+        c = null;
+      }
+      let covered = c ? c.covered : 1;
+      let summary = c ? c.summary : "";
+      let updated = false;
+      if (split > covered) {
+        const oldTokens = estTokens(orig.slice(covered, split));
+        if (covered === 1 ? oldTokens > 0 : oldTokens >= COMPACT_INC) {
+          const transcript = orig.slice(covered, split).map(renderMsg).join("\n");
+          const prompt = c
+            ? `Previous summary:\n${summary}\n\nNew messages to fold in:\n${transcript}`
+            : `Conversation to summarize:\n${transcript}`;
+          try {
+            const s = await summarize(req.headers.authorization, body.model, prompt);
+            if (s.text) {
+              summary = s.text;
+              covered = split;
+              extraCost = s.cost;
+              updated = true;
+              console.log(`[compact] conv=${key} covered=${covered}/${orig.length} +$${extraCost.toFixed(5)}`);
+            }
+          } catch (e) {
+            console.error(`[compact] conv=${key} failed: ${e.message}`);
+          }
+        }
+      }
+      if (updated) {
+        conv.compaction = { covered, hash: msgHash(orig[covered - 1]), summary };
+      }
+      if (covered > 1 && summary) {
+        const tail = orig.slice(covered);
+        const first = tail[0];
+        let newTail;
+        if (first && first.role === "user" && typeof first.content === "string") {
+          newTail = [
+            {
+              ...first,
+              content: `[Summary of earlier conversation]\n${summary}\n\n[Current message]\n${first.content}`,
+            },
+            ...tail.slice(1),
+          ];
+        } else {
+          newTail = [{ role: "user", content: `[Summary of earlier conversation]\n${summary}` }, ...tail];
+        }
+        const sys = orig[0] && orig[0].role === "system" ? [orig[0]] : [];
+        body.messages = sys.concat(newTail);
+      }
+      if (extraCost > 0) {
+        conv.spent = Number(conv.spent || 0) + extraCost;
+      }
+      saveState(state);
+    }
+
     // Inject the remaining-budget note at the END of messages (tail, so the
     // cached prefix is unchanged).
     if (cap > 0 && Array.isArray(body.messages)) {
-      const remaining = Math.max(0, cap - spent);
+      const remaining = Math.max(0, cap - Number(conv.spent || 0));
       const note =
-        `[budget] This prompt has spent $${spent.toFixed(4)} of $${cap.toFixed(4)}; ` +
+        `[budget] This prompt has spent $${Number(conv.spent || 0).toFixed(4)} of $${cap.toFixed(4)}; ` +
         `$${remaining.toFixed(4)} remaining. When remaining is low, stop calling tools and report what is done and what remains.`;
       body.messages.push({ role: "user", content: note });
     }
