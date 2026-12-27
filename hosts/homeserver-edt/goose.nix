@@ -32,7 +32,9 @@ in
       # DeepSeek's OpenAI-compatible endpoint.
       export GOOSE_PROVIDER="openai"
       export GOOSE_MODEL="deepseek-chat"
-      export OPENAI_HOST="https://api.deepseek.com"
+      # via the local budget proxy: injects remaining budget per request and
+      # stops gracefully at GOOSE_BUDGET_USD (manage with `budget status`)
+      export OPENAI_HOST="http://127.0.0.1:8798"
       export OPENAI_BASE_PATH="v1/chat/completions"
       export GOOSE_MAX_TURNS="50"
       # smart_approve breaks headless tool calls ("Error: not connected");

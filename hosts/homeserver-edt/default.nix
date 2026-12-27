@@ -24,6 +24,7 @@
     ./pengvin.nix
     ./mausbot.nix
     ./goose.nix
+    ./budget-proxy.nix
     ./property-search.nix
     ../../modules/nixos/steam.nix
     ../../modules/nixos/kodi.nix
