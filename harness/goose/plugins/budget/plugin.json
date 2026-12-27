@@ -1,0 +1,5 @@
+{
+  "name": "budget",
+  "version": "0.1.0",
+  "description": "Per-prompt tool-call budget for goose (pi budget extension analogue)"
+}

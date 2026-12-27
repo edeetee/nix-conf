@@ -16,6 +16,10 @@ in
   systemd.tmpfiles.rules = [
     "d /home/edeetee/.config/goose 0750 edeetee users -"
     "L+ /home/edeetee/.config/goose/.goosehints - edeetee users - ${repo}/harness/hints.md"
+    # goose hook plugins live in ~/.agents/plugins/<name>/; keep the source in
+    # harness/goose/plugins so it versions with the rest of the harness rules.
+    "d /home/edeetee/.agents/plugins 0750 edeetee users -"
+    "L+ /home/edeetee/.agents/plugins/budget - edeetee users - ${repo}/harness/goose/plugins/budget"
   ];
 
   # DEEPSEEK_API_KEY + goose provider/model/turn cap for interactive shells.
@@ -30,6 +34,11 @@ in
       export OPENAI_BASE_PATH="v1/chat/completions"
       export GOOSE_MAX_TURNS="50"
       export GOOSE_MODE="smart_approve"
+      # budget plugin: tool calls allowed per user prompt (spend proxy)
+      export GOOSE_BUDGET_TOOL_CALLS="40"
+      # idle-compact: goose has no idle timer in hooks; compact earlier instead
+      # (0.8 default -> 0.2 mirrors pi's idle-compact 20% threshold)
+      export GOOSE_AUTO_COMPACT_THRESHOLD="0.2"
       export OPENAI_API_KEY="$(< ${config.sops.secrets.deepseek-api-key.path})"
       export DEEPSEEK_API_KEY="$OPENAI_API_KEY"
     '';
