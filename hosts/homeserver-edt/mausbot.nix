@@ -89,9 +89,14 @@ let
     export OPENAI_COMPAT_API_KEY="$OMB_OPENAI_COMPAT_API_KEY"
     export OPENAI_COMPAT_URL="http://127.0.0.1:8798"
     export OPENAI_COMPAT_MODEL="deepseek-chat"
+    # Per-bot cap, enforce mode: a bot using more than this per running engine
+    # gets its largest engine stopped by the app's own watchdog (SIGTERM, then
+    # SIGKILL) after 30 s over the cap, or immediately while the host is short
+    # of memory. Without a number here the app only logs ("watch only").
+    export OMB_BOT_MEMORY_MAX_MB="1024"
     # Inherited by spawned pi engines too: 192M throttled/OOM'd pi sessions
     # (pi keeps the whole session tree in RAM). 768M lets a turn fit; the
-    # cgroup caps (1.5G/2G) remain the real bound.
+    # per-bot watchdog and MemoryMax=3G remain the real bounds.
     export NODE_OPTIONS="--max-old-space-size=768 --max-semi-space-size=4"
   '';
 
@@ -202,12 +207,13 @@ in
       Restart = "on-failure";
       RestartSec = 10;
 
-      # Idle server ~240 MB, but a running turn peaks ~1.2 GB (engine ~600 MB
-      # + tab processes ~400 MB). MemoryHigh=512M made the kernel throttle the
-      # main thread in __mem_cgroup_handle_over_high and turns failed with
-      # "unknown"; these caps fit a working turn and still bound it.
-      MemoryHigh = "1536M";
-      MemoryMax = "2G";
+      # Idle server ~240 MB, a turn peaks ~1.2 GB. Deliberately NO MemoryHigh:
+      # that is what throttled the whole service (kernel parks the Node main
+      # thread in __mem_cgroup_handle_over_high for 10-50 s and the app freezes
+      # for everyone) when one child went big. MemoryMax is only an OOM
+      # backstop, generous enough for a real turn; the per-bot watchdog
+      # (OMB_BOT_MEMORY_MAX_MB above) is what stops the offender.
+      MemoryMax = "3G";
       MemorySwapMax = "0";
       CPUWeight = 20;
       IOWeight = 20;
