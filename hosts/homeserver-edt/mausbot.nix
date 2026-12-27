@@ -57,7 +57,7 @@ let
     # reaching MausBot's account service. (Drop this line if startup rejects it.)
     export OMB_CONTROL_PLANE_URL="http://127.0.0.1:9"
     export OMB_DEEPSEEK_API_KEY="$(cat ${config.sops.secrets.deepseek-api-key.path})"
-    export NODE_OPTIONS="--max-old-space-size=192 --optimize-for-size --max-semi-space-size=4"
+    export NODE_OPTIONS="--max-old-space-size=192 --max-semi-space-size=4"
   '';
 
   startScript = pkgs.writeShellScript "mausbot-start" ''
@@ -72,8 +72,7 @@ let
   # Refuse to start while a game is running, like localLlm's guard. Steam is a
   # *user* unit, hence the --machine query.
   steamGuard = pkgs.writeShellScript "mausbot-steam-guard" ''
-    if ${config.systemd.package}/bin/systemctl \
-         --machine=edeetee@.host --user is-active --quiet steam-on-demand.service; then
+    if ${pkgs.procps}/bin/pgrep -u edeetee -f 'steam.*-gamepadui' >/dev/null 2>&1; then
       echo "mausbot: a Steam session is active, not starting (start it after the game)" >&2
       exit 1
     fi
