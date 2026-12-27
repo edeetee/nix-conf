@@ -1,6 +1,9 @@
 {
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixpkgs-unstable";
+    # Latest nixpkgs only for goose-cli: the pinned nixpkgs has 1.28.0, which
+    # predates goose's hook/plugin support (budget/idle-compact extensions).
+    nixpkgs-goose.url = "github:nixos/nixpkgs/nixpkgs-unstable";
 
     # NixOS-specific
     flamenco.url = "github:edeetee/flamenco-nix";
@@ -84,6 +87,7 @@
     {
       self,
       nixpkgs,
+      nixpkgs-goose,
       nixvim,
       hunk,
       flamenco,
@@ -154,6 +158,10 @@
 
       nixosConfigurations.homeserver-edt = nixpkgs.lib.nixosSystem {
         modules = commonModules ++ [
+          ({ pkgs, ... }: {
+            _module.args.goosePackage =
+              nixpkgs-goose.legacyPackages.${pkgs.stdenv.hostPlatform.system}.goose-cli;
+          })
           ./hosts/homeserver-edt
           nixvim.nixosModules.nixvim
           nix-index-database.nixosModules.default

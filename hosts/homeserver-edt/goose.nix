@@ -4,14 +4,15 @@
 # (pkgs.goose); DeepSeek is wired through goose's deepseek provider with the
 # existing sops key. Shared behavioural rules live in harness/hints.md, linked
 # as ~/.config/goose/.goosehints (goose's AGENTS.md).
-{ config, pkgs, lib, ... }:
+{ config, pkgs, lib, goosePackage, ... }:
 let
   repo = "/home/edeetee/dev/nix-conf";
 in
 {
   # pkgs.goose is the pressly database-migration tool; Block's agent CLI is
-  # pkgs.goose-cli.
-  environment.systemPackages = [ pkgs.goose-cli ];
+  # pkgs.goose-cli. goosePackage comes from nixpkgs-goose (newer than the
+  # pinned nixpkgs) so hooks/plugins exist (1.28.0 predates them).
+  environment.systemPackages = [ goosePackage ];
 
   systemd.tmpfiles.rules = [
     "d /home/edeetee/.config/goose 0750 edeetee users -"
@@ -34,7 +35,9 @@ in
       export OPENAI_HOST="https://api.deepseek.com"
       export OPENAI_BASE_PATH="v1/chat/completions"
       export GOOSE_MAX_TURNS="50"
-      export GOOSE_MODE="smart_approve"
+      # smart_approve breaks headless tool calls ("Error: not connected");
+      # auto is required for `goose run` / MausBot to spawn goose.
+      export GOOSE_MODE="auto"
       # budget plugin: tool calls allowed per user prompt (spend proxy)
       export GOOSE_BUDGET_TOOL_CALLS="40"
       # idle-compact: goose has no idle timer in hooks; compact earlier instead
