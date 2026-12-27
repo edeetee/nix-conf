@@ -18,6 +18,7 @@ in
     "L+ /home/edeetee/.config/goose/.goosehints - edeetee users - ${repo}/harness/hints.md"
     # goose hook plugins live in ~/.agents/plugins/<name>/; keep the source in
     # harness/goose/plugins so it versions with the rest of the harness rules.
+    "d /home/edeetee/.agents 0750 edeetee users -"
     "d /home/edeetee/.agents/plugins 0750 edeetee users -"
     "L+ /home/edeetee/.agents/plugins/budget - edeetee users - ${repo}/harness/goose/plugins/budget"
   ];
