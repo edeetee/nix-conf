@@ -1,0 +1,24 @@
+# budget
+
+**Why:** a long tool loop on a growing context is where spend goes; instructions
+alone do not bound it. A/B measured: uncapped 62 s / $0.019 vs capped 18 s /
+$0.0056, same score. The model knowing the remaining budget is what changed
+behaviour.
+
+**What:** per-user-request USD cap enforced from inside the loop (`PI_BUDGET_USD`
+env on spawn). At 100% the agent is told to finish and report; at 130% it is
+aborted. Advice text is opt-in (`PI_BUDGET_GUIDANCE=full`); default sends only
+the numbers.
+
+**Tunables:** `PI_BUDGET_USD`, `PI_BUDGET_GUIDANCE`.
+
+**Portable equivalent:** put the cap at the model endpoint (API gateway /
+per-key limits) so every harness is covered; and for MausBot,
+`usageCaps.server` / `usageCaps.bots` (`dailyUsd`/`monthlyUsd`/`dailyTokens`/
+`monthlyTokens`, `usageCaps.stops: unattended|everything`) plus
+`maxTurnToolCalls`. Per-request granularity is not available natively.
+
+**Where applied:**
+- pi: `home/pi-agent/extensions/budget.ts`
+- MausBot: `config.json` `usageCaps.*` (values set per server, not in the nix
+  seed yet), `maxTurnToolCalls`

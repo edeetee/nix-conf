@@ -35,6 +35,15 @@ let
     threads.maxConcurrentPerBot = 1; # default is 1 per 2 GB, min 3
     threads.eventLogRetentionDays = 30; # closed conversation logs: 30 d, not forever
     burst.maxParallel = 1; # default 10 could start ten engines at once
+    # harness/extensions/* mapped onto MausBot (see harness/README.md):
+    everyBotRules = ''
+      Keep shell command output small: use head/tail or summaries, or write long
+      output to a file and read selected lines. Do not paste large outputs back.
+    '';
+    context = {
+      autoCompact = true;
+      compactAt = 0.5; # earlier than the 0.8 default (idle-compact intent)
+    };
   });
 
   # Shared environment for the server and the CLI helpers.
