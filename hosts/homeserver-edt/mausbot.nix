@@ -38,6 +38,7 @@ let
   # Shared environment for the server and the CLI helpers.
   env = ''
     export HOME=/home/edeetee
+    export PATH="${node}/bin:${pkgs.bash}/bin:$PATH"
     export OMB_DATA_DIR="${stateDir}"
     export OMB_PORT="${toString port}"
     export OMB_BOT_BOX=0
