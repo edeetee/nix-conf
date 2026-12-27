@@ -9,7 +9,9 @@ let
   repo = "/home/edeetee/dev/nix-conf";
 in
 {
-  environment.systemPackages = [ pkgs.goose ];
+  # pkgs.goose is the pressly database-migration tool; Block's agent CLI is
+  # pkgs.goose-cli.
+  environment.systemPackages = [ pkgs.goose-cli ];
 
   systemd.tmpfiles.rules = [
     "d /home/edeetee/.config/goose 0750 edeetee users -"
