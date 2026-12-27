@@ -84,6 +84,11 @@ let
     # reaching MausBot's account service. (Drop this line if startup rejects it.)
     export OMB_CONTROL_PLANE_URL="http://127.0.0.1:9"
     export OMB_DEEPSEEK_API_KEY="$(cat ${config.sops.secrets.deepseek-api-key.path})"
+    # budget-aware engine: openai-compatible instance via the local budget proxy
+    export OMB_OPENAI_COMPAT_API_KEY="$(cat ${config.sops.secrets.deepseek-api-key.path})"
+    export OPENAI_COMPAT_API_KEY="$OMB_OPENAI_COMPAT_API_KEY"
+    export OPENAI_COMPAT_URL="http://127.0.0.1:8798"
+    export OPENAI_COMPAT_MODEL="deepseek-chat"
     # Inherited by spawned pi engines too: 192M throttled/OOM'd pi sessions
     # (pi keeps the whole session tree in RAM). 768M lets a turn fit; the
     # cgroup caps (1.5G/2G) remain the real bound.
@@ -174,10 +179,12 @@ in
       "tailscaled.service"
       "mausbot-install.service"
       "mailpit.service"
+      "budget-proxy.service"
     ];
     wants = [
       "network-online.target"
       "mailpit.service"
+      "budget-proxy.service"
     ];
     preStart = "${seedConfig}";
     serviceConfig = {

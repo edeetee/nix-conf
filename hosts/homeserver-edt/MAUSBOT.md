@@ -29,6 +29,13 @@ Open the link as edeetee to become admin. Pair the phone in the app:
 **Settings → Devices → Add a device → Phone**, or `mausbot-pair --phone`.
 Pairing/CLI needs the service running.
 
+## Budget proxy
+
+MausBot has an `openai-compatible` instance pointed at the local budget proxy
+(`OPENAI_COMPAT_URL=http://127.0.0.1:8798`, model `deepseek-chat`) — select that
+engine for bots that should see per-prompt budget injection and graceful stop.
+The direct DeepSeek key/pi engine bypasses the proxy. Manage with `budget status`.
+
 ## No MausBot-server communication
 
 `OMB_OFF_THE_GRID=1`, `OMB_TELEMETRY=0`, `DO_NOT_TRACK=1`,

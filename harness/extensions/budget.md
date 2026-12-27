@@ -20,7 +20,7 @@ per-key limits) so every harness is covered; and for MausBot,
 
 **Where applied:**
 - pi: `home/pi-agent/extensions/budget.ts`
-- MausBot: `config.json` `usageCaps.*` (values set per server, not in the nix
+- MausBot: `openai-compatible` instance via `harness/proxy` (env `OPENAI_COMPAT_URL`); `config.json` `usageCaps.*` (values set per server, not in the nix
   seed yet), `maxTurnToolCalls`
 - goose: `harness/goose/plugins/budget` (hook plugin): per-prompt USD cap from goose's
   own estimated cost (`sessions.db` accumulated_cost delta, baseline reset on
