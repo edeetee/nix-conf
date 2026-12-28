@@ -138,11 +138,21 @@
   #
   # Deliberately excludes suspend/hibernate: this host must never sleep (see the
   # logind block above), and those actions are separate polkit ids anyway.
+  # Also let this user manage systemd units without a password, so an agent
+  # (or a shell script) can `systemctl restart <svc>` / `start` / `stop` /
+  # `daemon-reload` with no sudo at all — systemctl goes over the private bus
+  # and asks polkit, so these three action ids cover the whole unit lifecycle.
+  # Deliberately NOT org.freedesktop.policykit.exec (that would be
+  # passwordless root) and none of the login1/reboot ids: the sudoers rules in
+  # modules/nixos/reboot-to-windows.nix still own reboots.
   security.polkit.extraConfig = ''
     polkit.addRule(function(action, subject) {
-      if ((action.id == "org.freedesktop.login1.power-off" ||
-           action.id == "org.freedesktop.login1.power-off-multiple-sessions") &&
-          subject.user == "edeetee") {
+      if (subject.user == "edeetee" &&
+          (action.id == "org.freedesktop.login1.power-off" ||
+           action.id == "org.freedesktop.login1.power-off-multiple-sessions" ||
+           action.id == "org.freedesktop.systemd1.manage-units" ||
+           action.id == "org.freedesktop.systemd1.manage-unit-files" ||
+           action.id == "org.freedesktop.systemd1.reload-daemon")) {
         return polkit.Result.YES;
       }
     });

@@ -71,6 +71,8 @@
       "video"
       "networkmanager"
       "render"
+      # read the journal without sudo (agents diagnose over ssh)
+      "systemd-journal"
     ];
     packages = with pkgs; [ ];
   };
