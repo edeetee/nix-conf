@@ -22,6 +22,8 @@ let
     export GOOSE_AUTO_COMPACT_THRESHOLD="0.2"
     export OPENAI_API_KEY="$(< ${config.sops.secrets.deepseek-api-key.path})"
     export DEEPSEEK_API_KEY="$OPENAI_API_KEY"
+    # MausBot probes the CLI with --version before starting ACP
+    if [ "${1:-}" = "--version" ]; then exec ${goosePackage}/bin/goose --version; fi
     exec ${goosePackage}/bin/goose acp "$@"
   '';
 in
