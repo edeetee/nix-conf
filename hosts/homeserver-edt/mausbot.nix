@@ -36,6 +36,16 @@ let
     # primary MausBot overrides this per bot with maxThreads=16 (PATCH /api/bots/<id>)
     # while every other/new bot stays at 1; cap each turn's tool use:
     maxTurnToolCalls = 60; # default 200
+    # explicit engine list (a non-empty "instances" replaces the built-in fleet)
+    instances = {
+      pi = { driver = "piAgent"; };
+      openaiCompat = { driver = "openai-compat"; };
+      goose = {
+        driver = "customAcp";
+        displayName = "Goose";
+        config.cli = "/run/current-system/sw/bin/goose-acp";
+      };
+    };
     threads.eventLogRetentionDays = 30; # closed conversation logs: 30 d, not forever
     burst.maxParallel = 1; # default 10 could start ten engines at once
     # harness/extensions/* mapped onto MausBot (see harness/README.md):

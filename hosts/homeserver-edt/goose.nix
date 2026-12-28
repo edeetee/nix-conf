@@ -12,7 +12,25 @@ in
   # pkgs.goose is the pressly database-migration tool; Block's agent CLI is
   # pkgs.goose-cli. goosePackage comes from nixpkgs-goose (newer than the
   # pinned nixpkgs) so hooks/plugins exist (1.28.0 predates them).
-  environment.systemPackages = [ goosePackage ];
+  # ACP entrypoint for MausBot's customAcp driver; sets the same env as the
+  # interactive profile because MausBot strips foreign provider keys from
+  # spawned CLIs.
+  gooseAcp = pkgs.writeShellScriptBin "goose-acp" ''
+    export GOOSE_PROVIDER="openai"
+    export GOOSE_MODEL="deepseek-chat"
+    export OPENAI_HOST="http://127.0.0.1:8798"
+    export OPENAI_BASE_PATH="v1/chat/completions"
+    export GOOSE_MAX_TURNS="50"
+    export GOOSE_MODE="auto"
+    export GOOSE_BUDGET_USD="0.05"
+    export GOOSE_BUDGET_TOOL_CALLS="100"
+    export GOOSE_AUTO_COMPACT_THRESHOLD="0.2"
+    export OPENAI_API_KEY="$(< ${config.sops.secrets.deepseek-api-key.path})"
+    export DEEPSEEK_API_KEY="$OPENAI_API_KEY"
+    exec ${goosePackage}/bin/goose acp "$@"
+  '';
+
+  environment.systemPackages = [ goosePackage gooseAcp ];
 
   systemd.tmpfiles.rules = [
     "d /home/edeetee/.config/goose 0750 edeetee users -"
