@@ -19,5 +19,5 @@ threshold where the harness has one.
 - pi: `home/pi-agent/extensions/idle-compact.ts`
 - MausBot: `context.autoCompact: true`, `context.compactAt: 0.5` (threshold-only,
   no idle timer — closest native equivalent), `threads.eventLogRetentionDays: 30`
-- goose: `GOOSE_AUTO_COMPACT_THRESHOLD=0.2` (native compaction at 20%, no idle
-  timer — hook events have no context usage and cannot trigger compaction)
+- goose: none — auto-compact override removed; relies on goose's own default
+  threshold (aggressive compaction burned ~$0.04/min in a re-summarize loop)
