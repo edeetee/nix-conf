@@ -1,6 +1,6 @@
-# PARKED (2026-12-13): not imported by any host while its target/conflict/expiry
-# logic is reworked — see hosts/homeserver-edt/default.nix. Kept in the tree so the
-# reasoning below is not lost; nothing here is active on a built system.
+# Active again (2026-12-28): switched on automatically by
+# `gaming-mode-steam-watch` while a Steam session is running, and cleared when
+# it stops. `gaming on|off|status|run -- <cmd>` still works by hand.
 #
 # Gaming mode: take down the background consumers that fight a game for RAM and
 # VRAM and have **no UI to complain through**.
@@ -25,9 +25,9 @@
 # Cross-manager limit worth knowing: the game and session units
 # (`steam-on-demand`, `kodi-tv`) live in edeetee's *user* manager, and systemd
 # cannot express a conflict across managers. So this target holds system units
-# only; the user-visible trigger is `gaming on`, called by
-# `hosts/homeserver-edt/larp.nix` before the launcher starts, and available by
-# hand (or from the phone, via kde-connect-run-commands.nix).
+# only: a system-side watcher (`gaming-mode-steam-watch`, below) polls the user
+# manager and flips the mode while a Steam session runs; `gaming on|off` stays
+# available by hand (or from the phone, via kde-connect-run-commands.nix).
 {
   config,
   lib,
@@ -40,7 +40,7 @@ let
   # `systemd.services` attribute names (no `.service`): `localLlm.service` as a key
   # would define a *second* attribute that resolves to the same unit name as
   # llama-cpp.nix's `localLlm`, and the two would silently race for the unit.
-  victims = [ "localLlm" ];
+  victims = [ "localLlm" "mausbot" ];
   victimUnits = map (u: "${u}.service") victims;
 
   mode = "gaming-mode.target";
@@ -60,7 +60,7 @@ let
     case "''${1:-status}" in
       on)
         systemctl start "$mode"
-        systemctl start ${expireTimer}
+        systemctl restart ${expireTimer}
         echo "gaming: on — stopped: $victims"
         echo "gaming: clears itself in 3 h, or now with: gaming off"
         ;;
@@ -79,7 +79,7 @@ let
         [ "''${1:-}" = "--" ] && shift
         [ "$#" -gt 0 ] || usage
         systemctl start "$mode"
-        systemctl start ${expireTimer}
+        systemctl restart ${expireTimer}
         rc=0
         "$@" || rc=$?
         systemctl stop ${expireTimer} || true
@@ -88,6 +88,37 @@ let
         ;;
       *) usage ;;
     esac
+  '';
+
+  # Steam lives in edeetee's user manager and systemd cannot express a conflict
+  # across managers, so poll the user unit: the mode is on while Steam runs and
+  # off when it stops. It only clears the mode it started itself, so a manual
+  # `gaming on` is left alone.
+  steamWatch = pkgs.writeShellScript "gaming-mode-steam-watch" ''
+    set -u
+    systemctl=${config.systemd.package}/bin/systemctl
+    steam=false
+    started=0
+    while true; do
+      if $systemctl --machine=edeetee@.host --user is-active --quiet steam-on-demand.service; then
+        if [ "$steam" != true ]; then
+          $systemctl start ${mode} || true
+          $systemctl restart ${expireTimer} || true
+          started=1
+          echo "gaming: steam is running — gaming mode on (stopping: ${lib.concatStringsSep " " victimUnits})"
+        fi
+        steam=true
+      elif [ "$steam" = true ]; then
+        if [ "$started" = 1 ] && $systemctl is-active --quiet ${mode}; then
+          $systemctl stop ${expireTimer} || true
+          $systemctl stop ${mode} || true
+          echo "gaming: steam stopped — gaming mode off"
+        fi
+        steam=false
+        started=0
+      fi
+      sleep 3
+    done
   '';
 in
 {
@@ -116,6 +147,17 @@ in
         '';
         serviceConfig = {
           Type = "oneshot";
+        };
+      };
+
+      gaming-mode-steam-watch = {
+        description = "Turn gaming mode on while a Steam session is running";
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig = {
+          Type = "simple";
+          ExecStart = steamWatch;
+          Restart = "always";
+          RestartSec = 5;
         };
       };
     };

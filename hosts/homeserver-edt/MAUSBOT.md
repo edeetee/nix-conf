@@ -102,13 +102,12 @@ MausBot has built-in multi-user accounts — there is no OS-level profile picker
 Automations are schedule-driven by the running server; a run missed by less
 than 12 h catches up on start, ≥12 h is skipped.
 
-- `mausbot.service` refuses to start while `steam-on-demand` (user unit) is
-  active (`ExecStartPre` guard, same idea as `localLlm`).
-- To free the ~300 MB while playing: `sudo systemctl stop mausbot` before
-  launching Steam and `sudo systemctl start mausbot` after (the cap already
-  makes it harmless to leave running).
-- Follow-up if that manual step annoys: add a `Conflicts=`/ExecStopPost hook on
-  `steam-on-demand.service` (needs a privilege path to the system manager).
+- Gaming mode (`modules/nixos/gaming-mode.nix`) is wired in: `mausbot.service`
+  carries `Conflicts=gaming-mode.target` and `gaming-mode-steam-watch` starts
+  that target while `steam-on-demand` (user unit) is running, so starting Steam
+  stops mausbot (and localLlm) and stopping Steam brings them back. Manual:
+  `gaming on|off|status`; the mode expires by itself after 3 h. `mausbot`'s own
+  `ExecStartPre` guard still refuses a start while `steam -gamepadui` runs.
 
 ## Install / update / backups
 
