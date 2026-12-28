@@ -1,7 +1,7 @@
 {
   "providers": {
     "deepseek": {
-      "baseUrl": "https://api.deepseek.com",
+      "baseUrl": "http://127.0.0.1:8798",
       "api": "openai-completions",
       "apiKey": "!sh -c 'cat /run/secrets/deepseek-api-key 2>/dev/null || printenv DEEPSEEK_API_KEY'",
       "models": [

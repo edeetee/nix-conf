@@ -33,6 +33,8 @@ let
 in
 {
   imports = [
+    # budget-injecting + compacting proxy on 127.0.0.1:8798 + `budget` CLI.
+    ./budget-proxy.nix
     # magnet: URLs → `transmission-remote -a` on the homeserver.
     ./magnet-handler.nix
     # `llm-name`: a 1.7B GGUF for naming things in a few words (herdr autoname).
