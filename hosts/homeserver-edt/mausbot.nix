@@ -44,6 +44,7 @@ let
         driver = "customAcp";
         displayName = "Goose";
         config.cli = "/run/current-system/sw/bin/goose-acp";
+        config.versionCommand = "/run/current-system/sw/bin/goose --version";
       };
     };
     threads.eventLogRetentionDays = 30; # closed conversation logs: 30 d, not forever
