@@ -16,7 +16,7 @@ let
     export OPENAI_HOST="http://127.0.0.1:8798"
     export OPENAI_BASE_PATH="v1/chat/completions"
     export GOOSE_MODE="auto"
-    export GOOSE_AUTO_COMPACT_THRESHOLD="0.2"
+    export GOOSE_AUTO_COMPACT_THRESHOLD="0.8"
     # No goose-side turn/tool/spend limits: spend is bounded by the budget
     # proxy (BUDGET_PROXY_DEFAULT_USD, `budget cap`).
     export OPENAI_API_KEY="$(< ${config.sops.secrets.deepseek-api-key.path})"
@@ -57,8 +57,8 @@ in
       # auto is required for `goose run` / MausBot to spawn goose.
       export GOOSE_MODE="auto"
       # idle-compact: goose has no idle timer in hooks; compact earlier instead
-      # (0.8 default -> 0.2 mirrors pi's idle-compact 20% threshold)
-      export GOOSE_AUTO_COMPACT_THRESHOLD="0.2"
+      # 0.8 = compact only near the window limit; 0.2 compacted every turn
+      export GOOSE_AUTO_COMPACT_THRESHOLD="0.8"
       export OPENAI_API_KEY="$(< ${config.sops.secrets.deepseek-api-key.path})"
       export DEEPSEEK_API_KEY="$OPENAI_API_KEY"
     '';

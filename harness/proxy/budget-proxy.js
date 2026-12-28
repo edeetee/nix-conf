@@ -67,6 +67,11 @@ function pruneConversations(s) {
   return changed;
 }
 
+function textOf(c) {
+  if (typeof c === "string") return c;
+  if (Array.isArray(c)) return c.map((x) => (x && typeof x === "object" ? String(x.text || "") : String(x || ""))).join("");
+  return c == null ? "" : JSON.stringify(c);
+}
 function convInfo(messages) {
   const users = Array.isArray(messages)
     ? messages.filter((m) => m && m.role === "user")
@@ -75,19 +80,22 @@ function convInfo(messages) {
   // requests inside one prompt hash to the same conversation.
   const sys = (messages || []).find((m) => m && m.role === "system");
   const first = users[0];
+  const lastUser = users[users.length - 1];
+  const lastUserText = textOf(lastUser && lastUser.content);
+  // Key on system + the LAST user message: harnesses (MausBot, goose) rewrite
+  // the first user message into a fresh "# Conversation Summary" whenever
+  // they compact, which used to mint a new conversation and reset spend to $0.
   const key = crypto
     .createHash("sha1")
-    .update(String((sys && sys.content) || "") + "\n--\n" + String((first && first.content) || ""))
+    .update(textOf(sys && sys.content) + "\n--\n" + lastUserText)
     .digest("hex")
     .slice(0, 10);
-  const lastUser = users[users.length - 1];
   const lastUserHash = crypto
     .createHash("sha1")
-    .update(String((lastUser && lastUser.content) || ""))
+    .update(lastUserText)
     .digest("hex")
     .slice(0, 12);
-  const firstText =
-    first && typeof first.content === "string" ? first.content : JSON.stringify((first && first.content) || "");
+  const firstText = textOf(first && first.content);
   const label = String(firstText || "").replace(/\s+/g, " ").slice(0, 60);
   return { key, users: users.length, label, lastUserHash };
 }
