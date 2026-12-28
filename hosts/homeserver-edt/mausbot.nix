@@ -33,6 +33,9 @@ let
       idleTimeoutMinutes = 5;
     };
     threads.maxConcurrentPerBot = 1; # default is 1 per 2 GB, min 3
+    # primary MausBot overrides this per bot with maxThreads=16 (PATCH /api/bots/<id>)
+    # while every other/new bot stays at 1; cap each turn's tool use:
+    maxTurnToolCalls = 60; # default 200
     threads.eventLogRetentionDays = 30; # closed conversation logs: 30 d, not forever
     burst.maxParallel = 1; # default 10 could start ten engines at once
     # harness/extensions/* mapped onto MausBot (see harness/README.md):
