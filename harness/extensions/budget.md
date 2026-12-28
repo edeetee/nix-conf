@@ -25,13 +25,3 @@ per-key limits) so every harness is covered; and for MausBot,
 - goose: `harness/goose/plugins/budget` (hook plugin): per-prompt USD cap from goose's
   own estimated cost (`sessions.db` accumulated_cost delta, baseline reset on
   `UserPromptSubmit`) + 100-call fallback, in-context denial reason; `GOOSE_MAX_TURNS=50`
-
-## Transparent compaction (proxy)
-
-`budget-proxy` also compacts old history on the fly for every harness: when a
-request exceeds `BUDGET_PROXY_COMPACT_AT_TOKENS` (default 24000) it summarizes
-older messages via DeepSeek, keeps the last `BUDGET_PROXY_KEEP_TOKENS` (8000)
-verbatim, and folds further chunks in only every
-`BUDGET_PROXY_COMPACT_INCREMENT_TOKENS` (6000). The harness never sees the
-compaction (its stored history stays intact). Summary calls count toward the
-prompt budget; `0` disables.
