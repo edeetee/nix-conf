@@ -34,8 +34,10 @@ let
     };
     threads.maxConcurrentPerBot = 1; # default is 1 per 2 GB, min 3
     # primary MausBot overrides this per bot with maxThreads=16 (PATCH /api/bots/<id>)
-    # while every other/new bot stays at 1; cap each turn's tool use:
-    maxTurnToolCalls = 60; # default 200
+    # while every other/new bot stays at 1. Allow the full 200 tool calls per
+    # turn (upstream default): cost is bounded by the budget proxy, not by a
+    # low tool-call cap.
+    maxTurnToolCalls = 200;
     # explicit engine list (a non-empty "instances" replaces the built-in fleet)
     instances = {
       pi = { driver = "piAgent"; };
