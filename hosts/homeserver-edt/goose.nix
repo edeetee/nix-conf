@@ -7,11 +7,6 @@
 { config, pkgs, lib, goosePackage, ... }:
 let
   repo = "/home/edeetee/dev/nix-conf";
-in
-{
-  # pkgs.goose is the pressly database-migration tool; Block's agent CLI is
-  # pkgs.goose-cli. goosePackage comes from nixpkgs-goose (newer than the
-  # pinned nixpkgs) so hooks/plugins exist (1.28.0 predates them).
   # ACP entrypoint for MausBot's customAcp driver; sets the same env as the
   # interactive profile because MausBot strips foreign provider keys from
   # spawned CLIs.
@@ -29,7 +24,11 @@ in
     export DEEPSEEK_API_KEY="$OPENAI_API_KEY"
     exec ${goosePackage}/bin/goose acp "$@"
   '';
-
+in
+{
+  # pkgs.goose is the pressly database-migration tool; Block's agent CLI is
+  # pkgs.goose-cli. goosePackage comes from nixpkgs-goose (newer than the
+  # pinned nixpkgs) so hooks/plugins exist (1.28.0 predates them).
   environment.systemPackages = [ goosePackage gooseAcp ];
 
   systemd.tmpfiles.rules = [
