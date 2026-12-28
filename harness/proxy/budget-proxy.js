@@ -40,14 +40,40 @@ fs.mkdirSync(STATE_DIR, { recursive: true });
 
 function loadState() {
   try {
-    return JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
+    const s = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
+    if (!s || typeof s !== "object") throw new Error("bad state");
+    if (!s.conversations || typeof s.conversations !== "object") s.conversations = {};
+    if (!s.defaultCap) s.defaultCap = DEFAULT_CAP;
+    return s;
   } catch {
     return { defaultCap: DEFAULT_CAP, conversations: {} };
   }
 }
+// Atomic write: a truncated state.json would otherwise be read as empty on
+// the next request and wipe every spend counter.
 function saveState(s) {
-  fs.writeFileSync(STATE_FILE, JSON.stringify(s, null, 2));
-  try { fs.chmodSync(STATE_FILE, 0o600); } catch {}
+  const tmp = STATE_FILE + "." + process.pid + ".tmp";
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(s, null, 2));
+    fs.chmodSync(tmp, 0o600);
+    fs.renameSync(tmp, STATE_FILE);
+  } catch {}
+}
+// Authoritative in-memory state: re-reading the file per request lost updates
+// (the new-prompt reset was never written back, so a tool loop never hit the
+// cap and the injected note always said $0.0000).
+let state = loadState();
+const CONV_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+function pruneConversations(s) {
+  const cutoff = Date.now() - CONV_TTL_MS;
+  let changed = false;
+  for (const [k, v] of Object.entries(s.conversations)) {
+    if (!v || (v.updated || 0) < cutoff) {
+      delete s.conversations[k];
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 function convInfo(messages) {
@@ -63,8 +89,16 @@ function convInfo(messages) {
     .update(String((sys && sys.content) || "") + "\n--\n" + String((first && first.content) || ""))
     .digest("hex")
     .slice(0, 10);
-  const label = String((first && first.content) || "").replace(/\s+/g, " ").slice(0, 60);
-  return { key, users: users.length, label };
+  const lastUser = users[users.length - 1];
+  const lastUserHash = crypto
+    .createHash("sha1")
+    .update(String((lastUser && lastUser.content) || ""))
+    .digest("hex")
+    .slice(0, 12);
+  const firstText =
+    first && typeof first.content === "string" ? first.content : JSON.stringify((first && first.content) || "");
+  const label = String(firstText || "").replace(/\s+/g, " ").slice(0, 60);
+  return { key, users: users.length, label, lastUserHash };
 }
 
 function costOf(usage, promptText, outputText) {
@@ -117,10 +151,10 @@ function chooseSplit(msgs) {
       for (let j = i; j >= 1; j--) {
         if (msgs[j].role === "user") return j;
       }
-      return msgs.length;
+      return 1;
     }
   }
-  return msgs.length;
+  return 1;
 }
 async function summarize(authHeader, model, prompt) {
   const url = UPSTREAM + "/chat/completions";
@@ -204,37 +238,54 @@ const server = http.createServer((req, res) => {
       res.end(JSON.stringify({ error: { message: "budget-proxy: invalid JSON" } }));
       return;
     }
-    const state = loadState();
-    const { key, users, label } = convInfo(body.messages);
-    const cap = Number(state.defaultCap || DEFAULT_CAP);
-    let conv = state.conversations[key];
-    if (!conv) {
-      conv = state.conversations[key] = { spent: 0, lastUsers: 0, label, updated: 0 };
-    }
-    // A new user prompt resets the per-prompt spend.
-    if (users > (conv.lastUsers || 0)) {
-      conv.spent = 0;
+    // Budget logic applies only to agent requests (those carrying tools).
+    // MausBot's internal utility calls (summarizer, intent router, hints,
+    // connection check) must pass through untouched: an injected [budget]
+    // note breaks their strict-JSON parsers, a synthetic "Budget reached"
+    // reply does too, and each unique prompt was creating a new state entry.
+    const isAgent = Array.isArray(body.tools) && body.tools.length > 0;
+    let key = null, users = 0, cap = 0, conv = null;
+    if (isAgent) {
+      if (pruneConversations(state)) saveState(state);
+      const info = convInfo(body.messages);
+      key = info.key;
+      users = info.users;
+      cap = Number(state.defaultCap || DEFAULT_CAP);
+      conv = state.conversations[key];
+      if (!conv) {
+        conv = state.conversations[key] = { spent: 0, lastUsers: 0, lastUserHash: "", label: info.label, updated: 0 };
+      }
+      // A new user prompt resets the per-prompt spend. Key off the LAST user
+      // message changing (not just the user count growing): harness-side
+      // compaction can shrink the count, and a tool loop keeps the same last
+      // user message while it appends tool results.
+      if (info.lastUserHash && conv.lastUserHash && info.lastUserHash !== conv.lastUserHash) {
+        conv.spent = 0;
+      } else if (users > (conv.lastUsers || 0)) {
+        conv.spent = 0;
+      }
+      if (info.lastUserHash) conv.lastUserHash = info.lastUserHash;
       conv.lastUsers = users;
-    }
-    conv.label = label;
-    conv.updated = Date.now();
-    const spent = Number(conv.spent || 0);
-
-    if (cap > 0 && spent >= cap) {
+      conv.label = info.label;
+      conv.updated = Date.now();
       saveState(state);
-      const text = `Budget reached ($${spent.toFixed(4)} of $${cap.toFixed(4)} for this prompt). Stopping here — ask me to continue (new prompt) or raise the cap with \`budget cap <usd>\`.`;
-      const out = syntheticReply(body, text);
-      res.writeHead(200, {
-        "content-type": body.stream ? "text/event-stream" : "application/json",
-      });
-      res.end(out);
-      console.log(`[budget] stop conv=${key} spent=$${spent.toFixed(5)} cap=$${cap}`);
-      return;
+      const spent = Number(conv.spent || 0);
+
+      if (cap > 0 && spent >= cap) {
+        const text = `Budget reached ($${spent.toFixed(4)} of $${cap.toFixed(4)} for this prompt). Stopping here — ask me to continue (new prompt) or raise the cap with \`budget cap <usd>\`.`;
+        const out = syntheticReply(body, text);
+        res.writeHead(200, {
+          "content-type": body.stream ? "text/event-stream" : "application/json",
+        });
+        res.end(out);
+        console.log(`[budget] stop conv=${key} spent=$${spent.toFixed(5)} cap=$${cap}`);
+        return;
+      }
     }
 
     // Transparent compaction of old history (kept out of the harness's view).
     let extraCost = 0;
-    if (COMPACT_AT > 0 && Array.isArray(body.messages) && body.messages.length > 2) {
+    if (isAgent && COMPACT_AT > 0 && Array.isArray(body.messages) && body.messages.length > 2) {
       const orig = body.messages;
       const split = chooseSplit(orig);
       let c = conv.compaction;
@@ -294,7 +345,7 @@ const server = http.createServer((req, res) => {
 
     // Inject the remaining-budget note at the END of messages (tail, so the
     // cached prefix is unchanged).
-    if (cap > 0 && Array.isArray(body.messages)) {
+    if (isAgent && cap > 0 && Array.isArray(body.messages)) {
       const remaining = Math.max(0, cap - Number(conv.spent || 0));
       const note =
         `[budget] This prompt has spent $${Number(conv.spent || 0).toFixed(4)} of $${cap.toFixed(4)}; ` +
@@ -355,21 +406,25 @@ const server = http.createServer((req, res) => {
           const promptText = body.messages
             .map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content || "")))
             .join("\n");
-          const cost = costOf(usage, promptText, outputText);
-          const st = loadState();
-          let c = st.conversations[key];
-          if (!c) c = st.conversations[key] = { spent: 0, lastUsers: users, label, updated: 0 };
-          c.spent = Number(c.spent || 0) + cost;
-          c.updated = Date.now();
-          saveState(st);
-          console.log(
-            `[budget] conv=${key} +$${cost.toFixed(5)} spent=$${c.spent.toFixed(5)} cap=$${cap} usage=${
-              usage ? JSON.stringify(usage) : "estimated"
-            }`
-          );
+          if (isAgent && key && conv) {
+            const cost = costOf(usage, promptText, outputText);
+            conv.spent = Number(conv.spent || 0) + cost;
+            conv.updated = Date.now();
+            saveState(state);
+            console.log(
+              `[budget] conv=${key} +$${cost.toFixed(5)} spent=$${conv.spent.toFixed(5)} cap=$${cap} usage=${
+                usage ? JSON.stringify(usage) : "estimated"
+              }`
+            );
+          }
         });
       }
     );
+    // A cancelled turn (client disconnects) must stop the upstream request,
+    // otherwise the tokens are still paid for.
+    res.on("close", () => {
+      if (!res.writableEnded) probeReq.destroy();
+    });
     probeReq.on("error", (e) => {
       if (!res.headersSent) {
         res.writeHead(502, { "content-type": "application/json" });
